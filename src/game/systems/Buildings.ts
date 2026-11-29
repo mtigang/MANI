@@ -8,7 +8,7 @@ function mat(color: number, rough = 0.78) {
 }
 
 export function addDetailedBuilding(
-  scene: THREE.Scene,
+  scene: THREE.Object3D,
   colliders: AABB[],
   x: number,
   z: number,

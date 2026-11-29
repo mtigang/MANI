@@ -7,6 +7,7 @@ import { createRealisticTV } from './systems/Furniture'
 import { loadModel, placeModel, MODELS } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
+import { WorldStreamer } from './systems/WorldStreamer'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { settings } from './core/Settings'
 import { detectDevice } from './core/Device'
@@ -53,6 +54,7 @@ export class Game {
   private sirenLights: THREE.PointLight[] = []
   private sirenMeshes: THREE.Mesh[] = []
   private policeLine: PoliceLine | null = null
+  private streamer: WorldStreamer | null = null
   private policeHint: HTMLDivElement | null = null
   private renderingPaused = false
   private leftHouseSaved = false
@@ -62,7 +64,7 @@ export class Game {
   private phonePos = new THREE.Vector3(-4.2, 0.72, -3.2)
   private chapterLocked = false
   private vehicles: { mesh: THREE.Group; speed: number; z: number }[] = []
-  private samanPos = new THREE.Vector3(-32, 0, 14)
+  private samanPos = new THREE.Vector3(32, 0, 14)
   private endingPlayed = false
   private camShake = 0
 
@@ -326,8 +328,10 @@ export class Game {
     this.spawnVehicles()
     this.createStars()
     this.createWorldBounds()
+    this.setupWorldStreaming()
 
     this.player.position.set(0, 1.6, 1.2)
+    await this.streamer!.warm(this.player.position)
     this.input.setEnabled(false)
   }
 
@@ -497,17 +501,17 @@ export class Game {
   private createStreet() {
     // Continuous ground plane – no holes
     const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a3834, roughness: 0.95 })
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(100, 60), groundMat)
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), groundMat)
     ground.rotation.x = -Math.PI / 2
-    ground.position.set(5, -0.02, 12)
+    ground.position.set(10, -0.02, 12)
     ground.receiveShadow = true
     this.scene.add(ground)
 
     // Wide asphalt street running left–right (X axis)
     const streetMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.92 })
-    const street = new THREE.Mesh(new THREE.PlaneGeometry(90, 14), streetMat)
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(110, 14), streetMat)
     street.rotation.x = -Math.PI / 2
-    street.position.set(5, 0.01, 14)
+    street.position.set(10, 0.01, 14)
     street.receiveShadow = true
     this.scene.add(street)
 
@@ -522,16 +526,14 @@ export class Game {
       this.addBox(i * 5, 0.04, 14, 2.2, 0.02, 0.28, markMat)
     }
 
-    // === Opposite side (north) dense buildings – continuous row ===
-    for (let i = -6; i <= 8; i++) {
+    // Near buildings only (stream far east/west)
+    for (let i = -3; i <= 3; i++) {
       const x = i * 5.6
       const floors = 3 + (Math.abs(i) % 4)
       addDetailedBuilding(this.scene, this.colliders, x, 24.5, 5.2, 6.5, floors, i + 3)
     }
-
-    // === Our side buildings – continuous except house gap ===
-    for (let i = -6; i <= 8; i++) {
-      if (i >= -1 && i <= 1) continue // player house gap
+    for (let i = -3; i <= 3; i++) {
+      if (i >= -1 && i <= 1) continue
       const x = i * 5.8
       const floors = 2 + (Math.abs(i) % 3)
       addDetailedBuilding(this.scene, this.colliders, x, -1.0, 5.4, 5.5, floors, i + 5)
@@ -567,47 +569,9 @@ export class Game {
       }
     }
 
-    // LEFT path continues toward crowd gathering (negative X open)
-    this.createCrowdArea(-32, 14)
+    // RIGHT path continues toward crowd (positive X open)
+    // Crowd area is streamed via WorldStreamer – register only
   }
-
-  private createCrowdArea(cx: number, cz: number) {
-    // Open plaza / gathering zone to the left
-    const plaza = new THREE.Mesh(
-      new THREE.PlaneGeometry(22, 16),
-      new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.88 })
-    )
-    plaza.rotation.x = -Math.PI / 2
-    plaza.position.set(cx, 0.02, cz)
-    plaza.receiveShadow = true
-    this.scene.add(plaza)
-
-    // Simple crowd silhouettes (low-poly people)
-    const bodyM = new THREE.MeshStandardMaterial({ color: 0x2a2a35, roughness: 0.8 })
-    const skinM = new THREE.MeshStandardMaterial({ color: 0xb09070, roughness: 0.7 })
-    for (let i = 0; i < 14; i++) {
-      const px = cx + (Math.random() - 0.5) * 14
-      const pz = cz + (Math.random() - 0.5) * 10
-      const h = 1.55 + Math.random() * 0.25
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, h * 0.45, 4, 6), bodyM)
-      body.position.set(px, h * 0.55, pz)
-      this.scene.add(body)
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinM)
-      head.position.set(px, h * 0.95, pz)
-      this.scene.add(head)
-    }
-
-    // Backdrop buildings around plaza so no void
-    for (let i = 0; i < 5; i++) {
-      addDetailedBuilding(this.scene, this.colliders, cx - 12, cz - 8 + i * 5, 5, 5, 3 + (i % 2), i)
-      addDetailedBuilding(this.scene, this.colliders, cx + 10, cz - 8 + i * 5, 5, 5, 4, i + 2)
-    }
-    addDetailedBuilding(this.scene, this.colliders, cx, cz - 12, 8, 5, 3, 1)
-  }
-
-
-
-
 
   private spawnVehicles() {
     const makeCar = (color: number, x: number, z: number, speed: number) => {
@@ -627,8 +591,8 @@ export class Game {
   }
 
   private createPoliceBlockade() {
-    // Full-width line on RIGHT side – physical officers only, street continues behind
-    this.policeLine = new PoliceLine(this.scene, 17, 14)
+    // Police on LEFT when exiting house – path continues RIGHT
+    this.policeLine = new PoliceLine(this.scene, -17, 14)
     this.policeLine.build(this.colliders)
     this.sirenMeshes = this.policeLine.getSirenMeshes()
     this.sirenLights = this.policeLine.getSirenLights()
@@ -664,12 +628,93 @@ export class Game {
 
 
 
+
+  private setupWorldStreaming() {
+    this.streamer = new WorldStreamer(this.scene)
+    const self = this
+
+    this.streamer.register({
+      id: 'east_street',
+      cx: 22,
+      cz: 14,
+      radius: 14,
+      build: (group) => {
+        for (let i = 4; i <= 9; i++) {
+          const x = i * 5.6
+          addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i)
+          addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2)
+        }
+      }
+    })
+
+    this.streamer.register({
+      id: 'crowd_east',
+      cx: 32,
+      cz: 14,
+      radius: 12,
+      build: (group) => {
+        self.buildCrowdInto(group, 32, 14)
+      }
+    })
+
+    this.streamer.register({
+      id: 'west_street',
+      cx: -22,
+      cz: 14,
+      radius: 12,
+      build: (group) => {
+        for (let i = -6; i <= -4; i++) {
+          const x = i * 5.6
+          addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3, i + 10)
+          addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12)
+        }
+      }
+    })
+  }
+
+  private buildCrowdInto(group: THREE.Group, cx: number, cz: number) {
+    const plaza = new THREE.Mesh(
+      new THREE.PlaneGeometry(22, 16),
+      new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.88 })
+    )
+    plaza.rotation.x = -Math.PI / 2
+    plaza.position.set(cx, 0.02, cz)
+    plaza.receiveShadow = true
+    group.add(plaza)
+
+    const bodyM = new THREE.MeshStandardMaterial({ color: 0x2a2a35, roughness: 0.8 })
+    const skinM = new THREE.MeshStandardMaterial({ color: 0xb09070, roughness: 0.7 })
+    for (let i = 0; i < 14; i++) {
+      const px = cx + (Math.random() - 0.5) * 14
+      const pz = cz + (Math.random() - 0.5) * 10
+      const h = 1.55 + Math.random() * 0.25
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, h * 0.45, 4, 6), bodyM)
+      body.position.set(px, h * 0.55, pz)
+      group.add(body)
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinM)
+      head.position.set(px, h * 0.95, pz)
+      group.add(head)
+    }
+    for (let i = 0; i < 4; i++) {
+      const bx = cx - 8 + i * 5
+      const bh = 8 + (i % 2) * 2
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, bh, 5),
+        new THREE.MeshStandardMaterial({ color: 0xb8a890, roughness: 0.78 })
+      )
+      b.position.set(bx, bh / 2, cz - 12)
+      group.add(b)
+      this.colliders.push({
+        minX: bx - 2.3, maxX: bx + 2.3, minZ: cz - 14.5, maxZ: cz - 9.5
+      })
+    }
+  }
+
   private createWorldBounds() {
-    // Soft outer limits only – no giant walls visible on street
-    // Left is OPEN toward crowd; only far beyond plaza
+    // Soft outer limits – RIGHT open to crowd, LEFT blocked past police
     const walls: Array<[number, number, number, number]> = [
-      [-48, 14, 2.0, 20],  // far past crowd
-      [28, 14, 2.0, 12],   // past police (soft)
+      [-28, 14, 2.0, 12],  // past police on left (soft stop)
+      [48, 14, 2.0, 20],   // far past crowd on right
       [0, 32, 55, 1.5],    // behind north buildings
       [0, -10, 25, 1.5],   // behind house
     ]
@@ -879,26 +924,27 @@ export class Game {
       if (pz > 6.5) story.onLeftRoom()
       if (pz > 16) story.onLeftBuilding()
       if (pz > 10 && Math.abs(px) > 2) story.onEnteredStreet()
-      if (px > 10) story.onNearPolice()
-      if (px < -8) story.onGoLeftPath()
-      if (px < -22) story.onNearCrowd()
+      if (px < -10) story.onNearPolice()
+      if (px > 8) story.onGoRightPath()
+      if (px > 22) story.onNearCrowd()
 
       // Second message from Saman on left path
-      if (story.flags.samanMsgShown && story.stage === 'go_left') {
+      if (story.flags.samanMsgShown && story.stage === 'go_right') {
         // one-shot subtitle via stage flag reuse – handled once
       }
-      if (px < -10 && story.flags.samanMsgShown && !(this as any)._samanSmsShown) {
+      if (px > 10 && story.flags.samanMsgShown && !(this as any)._samanSmsShown) {
         ;(this as any)._samanSmsShown = true
         this.storyUI.showSubtitle('سامان: من نزدیک کلانتری‌ام. رسیدی بهم خبر بده.', 4500)
       }
 
       // Meet Saman
-      if (!this.endingPlayed && px < -28 && Math.abs(pz - 14) < 6) {
+      if (!this.endingPlayed && px > 28 && Math.abs(pz - 14) < 6) {
         this.endingPlayed = true
         this.playEnding()
       }
 
       // Police line AI
+      void this.streamer?.update(this.player.position)
       if (this.policeLine) {
         const failed = this.policeLine.update(
           t,

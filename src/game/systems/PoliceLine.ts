@@ -20,7 +20,7 @@ export class PoliceLine {
 
   build(sharedColliders: AABB[]) {
     const zs = [8.8, 10.0, 11.2, 12.4, 13.6, 14.8, 16.0, 17.2, 18.4, 19.4]
-    const facePlayer = Math.PI * 0.5
+    const facePlayer = this.lineX < 0 ? -Math.PI * 0.5 : Math.PI * 0.5
 
     zs.forEach((z, i) => {
       const o = createPoliceOfficer(this.scene, this.lineX, z, facePlayer + (i % 3 - 1) * 0.05)
@@ -41,8 +41,9 @@ export class PoliceLine {
       sharedColliders.push(c)
     })
 
-    createPoliceSamand(this.scene, this.lineX + 0.5, 8.0, -Math.PI * 0.5)
-    createPoliceSamand(this.scene, this.lineX + 0.5, 20.0, -Math.PI * 0.5)
+    const carRot = this.lineX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5
+    createPoliceSamand(this.scene, this.lineX + (this.lineX < 0 ? -0.5 : 0.5), 8.0, carRot)
+    createPoliceSamand(this.scene, this.lineX + (this.lineX < 0 ? -0.5 : 0.5), 20.0, carRot)
     sharedColliders.push(
       { minX: this.lineX - 1.5, maxX: this.lineX + 2.5, minZ: 6.8, maxZ: 9.2 },
       { minX: this.lineX - 1.5, maxX: this.lineX + 2.5, minZ: 18.8, maxZ: 21.2 }
