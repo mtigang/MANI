@@ -10,6 +10,12 @@ export type InputState = {
   lookY: number
 }
 
+/**
+ * Mouse rules (desktop):
+ * - ESC → unlock pointer, show system cursor
+ * - Right-click → lock pointer, hide cursor, mouse moves look
+ * - Phone / inventory UI → unlocked cursor until closed
+ */
 export class InputManager {
   state: InputState = {
     forward: 0, right: 0, run: false, jump: false,
@@ -20,7 +26,6 @@ export class InputManager {
   private pointerLocked = false
   private isMobile = false
   private enabled = false
-  /** When true, movement allowed but pointer not auto-locked (e.g. phone UI) */
   private uiMode = false
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -31,28 +36,45 @@ export class InputManager {
   setEnabled(v: boolean) {
     this.enabled = v
     if (!v) {
+      this.uiMode = false
       this.unlockPointer()
       this.keys.clear()
+      this.state.lookX = 0
+      this.state.lookY = 0
     }
   }
 
-  /** Show cursor for UI (phone, inventory). Does not disable WASD unless requested. */
+  /** Phone / inventory open – force visible mouse */
   setUiMode(v: boolean) {
     this.uiMode = v
-    if (v) this.unlockPointer()
+    if (v) {
+      this.unlockPointer()
+      document.body.style.cursor = 'default'
+      this.canvas.style.cursor = 'default'
+    }
+  }
+
+  isUiMode() {
+    return this.uiMode
   }
 
   lockPointer() {
     if (this.isMobile || !this.enabled || this.uiMode) return
-    if (document.pointerLockElement !== this.canvas) {
+    try {
+      const req = this.canvas.requestPointerLock as (options?: { unadjustedMovement?: boolean }) => void
+      req?.call(this.canvas, { unadjustedMovement: true })
+    } catch {
       this.canvas.requestPointerLock?.()
     }
   }
 
   unlockPointer() {
-    if (document.pointerLockElement === this.canvas) {
+    if (document.pointerLockElement) {
       document.exitPointerLock?.()
     }
+    this.pointerLocked = false
+    document.body.style.cursor = 'default'
+    this.canvas.style.cursor = 'default'
   }
 
   isPointerLocked() {
@@ -64,39 +86,60 @@ export class InputManager {
       if (!this.enabled) return
       if (e.code === 'Space') e.preventDefault()
       this.keys.add(e.code)
+
+      // ESC: always show mouse. Never pause from keyboard while playing.
       if (e.code === 'Escape') {
         e.preventDefault()
-        // ESC shows mouse; second ESC can pause from Game if already unlocked
-        if (this.pointerLocked) {
-          this.unlockPointer()
-        } else {
-          this.state.pause = true
-        }
+        e.stopPropagation()
+        this.uiMode = false
+        this.unlockPointer()
+        return
       }
       if (e.code === 'KeyE') this.state.interact = true
       if (e.code === 'KeyI') this.state.inventory = true
-    })
+    }, true)
+
     window.addEventListener('keyup', e => {
       this.keys.delete(e.code)
       if (e.code === 'KeyE') this.state.interact = false
       if (e.code === 'KeyI') this.state.inventory = false
     })
-    // Right-click: lock pointer and enable look
-    this.canvas.addEventListener('contextmenu', e => {
+
+    // Right-click anywhere while playing → lock & look
+    const onRightClick = (e: MouseEvent) => {
+      if (!this.enabled || this.isMobile || this.uiMode) return
       e.preventDefault()
-      if (this.enabled && !this.isMobile && !this.uiMode) this.lockPointer()
-    })
-    // Left click also locks when not in UI mode (fallback)
-    this.canvas.addEventListener('click', e => {
-      if (e.button === 0 && this.enabled && !this.isMobile && !this.uiMode) {
-        this.lockPointer()
+      e.stopPropagation()
+      this.lockPointer()
+    }
+    this.canvas.addEventListener('contextmenu', onRightClick)
+    document.addEventListener('contextmenu', (e) => {
+      if (!this.enabled || this.uiMode) return
+      // Allow right-click lock even if event hits UI root without blocking buttons
+      const t = e.target as HTMLElement
+      if (t.closest('button, a, input, .phone-overlay, #inventory-panel.open, .pause-overlay')) {
+        return
       }
+      onRightClick(e)
+    }, true)
+
+    // Do NOT auto-lock on left click – only right-click per design
+    this.canvas.addEventListener('click', () => {
+      // if already want look and unlocked, hint is right-click; no left-lock
     })
+
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas
-      this.canvas.style.cursor = this.pointerLocked ? 'none' : 'default'
-      document.body.style.cursor = this.pointerLocked ? 'none' : 'default'
+      const cur = this.pointerLocked ? 'none' : 'default'
+      this.canvas.style.cursor = cur
+      document.body.style.cursor = cur
     })
+
+    document.addEventListener('pointerlockerror', () => {
+      console.warn('Pointer lock failed – try right-click again on the game view')
+      this.pointerLocked = false
+    })
+
     document.addEventListener('mousemove', e => {
       if (this.enabled && this.pointerLocked && !this.uiMode) {
         this.state.lookX += e.movementX
