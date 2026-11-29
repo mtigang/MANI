@@ -3,7 +3,8 @@ import { InputManager } from './systems/InputManager'
 import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
-import { createRealisticBed, createRealisticSofa, createRealisticTV, createRealisticWardrobe, createRealisticChair, createKitchenUnit, createFridge } from './systems/Furniture'
+import { createRealisticTV } from './systems/Furniture'
+import { loadModel, placeModel, MODELS } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { FirstPersonBody } from './systems/FirstPersonBody'
@@ -316,7 +317,7 @@ export class Game {
     const hemi = new THREE.HemisphereLight(0x5a6a90, 0x3a3040, 0.5)
     this.scene.add(hemi)
 
-    this.createRoom()
+    await this.createRoom()
     this.createCorridorAndStairs()
     this.createStreet()
     this.createDoor()
@@ -332,7 +333,7 @@ export class Game {
 
 
 
-  private createRoom() {
+  private async createRoom() {
     const roomSize = 12
     const half = roomSize / 2
 
@@ -366,66 +367,23 @@ export class Game {
     this.addBox(0.75, 1.25, half - 0.05, 0.18, 2.5, 0.22, frameMat)
     this.addBox(0, 2.55, half - 0.05, 1.7, 0.18, 0.22, frameMat)
 
-    // Living: 4 sofas facing center table
-    // Sofa back faces -localZ; rotate so seat faces table at (0, 0.2)
-    createRealisticSofa(this.scene, 0, 2.2, Math.PI)       // north → faces -Z toward table
-    this.addCollider(0, 2.2, 1.15, 0.6)
-    createRealisticSofa(this.scene, 0, -1.8, 0)            // south → faces +Z toward table
-    this.addCollider(0, -1.8, 1.15, 0.6)
-    createRealisticSofa(this.scene, 2.2, 0.2, -Math.PI / 2) // east → faces -X toward table
-    this.addCollider(2.2, 0.2, 0.6, 1.15)
-    createRealisticSofa(this.scene, -2.2, 0.2, Math.PI / 2) // west → faces +X toward table
-    this.addCollider(-2.2, 0.2, 0.6, 1.15)
-    // Coffee table center
-    const tableWood = new THREE.MeshStandardMaterial({ color: 0x5a3e2b, roughness: 0.5 })
-    this.addBox(0, 0.35, 0.2, 1.4, 0.08, 0.9, tableWood)
-    this.addBox(0, 0.18, 0.2, 0.12, 0.35, 0.12, tableWood)
-    this.addCollider(0, 0.2, 0.8, 0.55)
+    // Living: real GLB sofas facing center table (CC BY vinish.dev)
+    await this.placeFurniture()
 
-    // TV flush on right wall – collider so cannot pass behind
-    createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
-    this.addCollider(5.7, -2.5, 0.35, 1.0)
-
-    // Bedroom
-    createRealisticBed(this.scene, -3.8, -3.8)
-    this.addCollider(-3.8, -3.8, 1.2, 0.85)
-    // Nightstand + phone (story prop)
+    // Nightstand + phone for story
     const ns = new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: 0.55 })
-    this.addBox(-4.2, 0.3, -3.2, 0.45, 0.5, 0.4, ns)
+    this.addBox(-4.2, 0.3, -2.4, 0.45, 0.5, 0.4, ns)
     const phone = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 0.02, 0.22),
       new THREE.MeshStandardMaterial({ color: 0x111114, emissive: 0x2244aa, emissiveIntensity: 0.4 })
     )
-    phone.position.set(-4.2, 0.58, -3.2)
+    phone.position.set(-4.2, 0.58, -2.4)
     this.scene.add(phone)
-    this.phonePos.set(-4.2, 0.58, -3.2)
-    // Photo of Mani & Saman
-    const photo = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.35, 0.28),
-      new THREE.MeshStandardMaterial({ color: 0xc4b090, roughness: 0.6 })
-    )
-    photo.position.set(-5.0, 1.5, -5.7)
-    this.scene.add(photo)
-    // Chair with hoodie
-    createRealisticChair(this.scene, -2.0, -4.0, 0.5)
-    const hoodie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.35, 0.15, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x4a5a3a, roughness: 0.8 })
-    )
-    hoodie.position.set(-2.0, 0.55, -4.0)
-    this.scene.add(hoodie)
-    // Backpack
-    this.addBox(-3.0, 0.35, -4.5, 0.35, 0.5, 0.25, new THREE.MeshStandardMaterial({ color: 0x2a3540 }))
-    createRealisticWardrobe(this.scene, -5.2, -1.2)
-    this.addCollider(-5.2, -1.2, 0.7, 0.4)
+    this.phonePos.set(-4.2, 0.58, -2.4)
 
-    // Desk
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a28, roughness: 0.6 })
-    this.addBox(-4.0, 0.4, 3.8, 1.4, 0.08, 0.6, wood)
-    this.addCollider(-4.0, 3.8, 0.8, 0.4)
-    createRealisticChair(this.scene, -4.0, 3.1, 0)
-
-    this.createKitchen(-4.2, 4.2)
+    // TV still procedural (no free TV GLB with custom news texture found)
+    createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
+    this.addCollider(5.7, -2.5, 0.35, 1.0)
 
     // Window
     const glassMat = new THREE.MeshStandardMaterial({
@@ -449,49 +407,47 @@ export class Game {
     this.scene.add(mainLight)
   }
 
-  private createKitchen(cx: number, cz: number) {
-    // Unit along north wall of kitchen corner, facing into room (-Z from wall at +Z)
-    createKitchenUnit(this.scene, cx, cz, Math.PI)
-    this.addCollider(cx, cz, 1.8, 0.5)
-    createFridge(this.scene, cx - 2.2, cz - 0.2, Math.PI / 2)
-    this.addCollider(cx - 2.2, cz - 0.2, 0.5, 0.5)
+
+
+
+  private async placeFurniture() {
+    const load = async (key: keyof typeof MODELS, x: number, z: number, rotY = 0, scale = 1) => {
+      try {
+        const m = await loadModel(MODELS[key])
+        placeModel(this.scene, m, x, z, rotY, scale)
+        return m
+      } catch (e) {
+        console.warn('Failed to load', key, e)
+        return null
+      }
+    }
+    await load('sofa', 0, 2.4, Math.PI, 1)
+    this.addCollider(0, 2.4, 1.2, 0.55)
+    await load('sofa', 0, -2.0, 0, 1)
+    this.addCollider(0, -2.0, 1.2, 0.55)
+    await load('sofa', 2.4, 0.2, -Math.PI / 2, 1)
+    this.addCollider(2.4, 0.2, 0.55, 1.2)
+    await load('sofa', -2.4, 0.2, Math.PI / 2, 1)
+    this.addCollider(-2.4, 0.2, 0.55, 1.2)
+    await load('coffeeTable', 0, 0.2, 0, 1)
+    this.addCollider(0, 0.2, 0.7, 0.45)
+    await load('bed', -3.6, -3.6, Math.PI / 2, 1)
+    this.addCollider(-3.6, -3.6, 1.2, 1.0)
+    await load('wardrobe', -5.2, -1.0, Math.PI / 2, 1)
+    this.addCollider(-5.2, -1.0, 0.45, 0.7)
+    await load('chair', -4.0, 3.1, Math.PI, 1)
+    this.addCollider(-4.0, 3.1, 0.35, 0.35)
+    await load('floorLamp', 3.5, 2.5, 0, 1)
+    await load('sink', -3.2, 4.5, Math.PI, 1)
+    this.addCollider(-3.2, 4.5, 0.9, 0.45)
+    await load('cooker', -4.5, 4.5, Math.PI, 1)
+    this.addCollider(-4.5, 4.5, 0.5, 0.45)
+    await load('baseCabinet', -5.5, 4.5, Math.PI, 1)
+    this.addCollider(-5.5, 4.5, 0.5, 0.4)
+    await load('wallCabinet', -4.0, 4.35, Math.PI, 1)
+    await load('fridge', -2.0, 4.2, Math.PI / 2, 1)
+    this.addCollider(-2.0, 4.2, 0.45, 0.45)
   }
-
-  private addNewsScreen(x: number, y: number, z: number) {
-    const canvas = document.createElement('canvas')
-    canvas.width = 512
-    canvas.height = 288
-    const ctx = canvas.getContext('2d')!
-    ctx.fillStyle = '#0a1a30'
-    ctx.fillRect(0, 0, 512, 288)
-    ctx.fillStyle = '#c41e3a'
-    ctx.fillRect(0, 0, 512, 42)
-    ctx.fillStyle = '#ffffff'
-    ctx.font = 'bold 28px Tahoma, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('شبکه خبر', 256, 30)
-    ctx.fillStyle = '#1a3050'
-    ctx.fillRect(20, 60, 300, 180)
-    ctx.fillStyle = '#2a5080'
-    ctx.fillRect(340, 60, 150, 80)
-    ctx.fillStyle = '#e8e8f0'
-    ctx.font = '18px Tahoma, sans-serif'
-    ctx.fillText('اخبار ساعت ۲۱', 256, 270)
-    ctx.fillStyle = '#8899aa'
-    ctx.font = '14px Tahoma, sans-serif'
-    ctx.fillText('IRINN', 410, 105)
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.colorSpace = THREE.SRGBColorSpace
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.35
-    })
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.7), mat)
-    screen.position.set(x, y, z)
-    this.scene.add(screen)
-  }
-
-
-
 
   private createCorridorAndStairs() {
     // Short hallway only – does NOT extend into the street
