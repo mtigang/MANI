@@ -5,7 +5,7 @@ export type StoryStage =
   | 'outside'
   | 'street_choice'
   | 'approach_police'
-  | 'go_left'
+  | 'go_right'
   | 'near_crowd'
   | 'meet_saman'
   | 'chapter_end'
@@ -13,7 +13,7 @@ export type StoryStage =
 export type ObjectiveId =
   | 'leave_home'
   | 'reach_meetup'
-  | 'go_left'
+  | 'go_right'
   | 'find_saman'
   | null
 
@@ -99,7 +99,7 @@ export class StoryManager {
 
   onEnteredStreet() {
     this.stage = 'street_choice'
-    this.objective = 'go_left'
+    this.objective = 'go_right'
     this.emit()
   }
 
@@ -108,8 +108,8 @@ export class StoryManager {
     this.emit()
   }
 
-  onGoLeftPath() {
-    this.stage = 'go_left'
+  onGoRightPath() {
+    this.stage = 'go_right'
     if (!this.flags.samanMsgShown) {
       this.flags.samanMsgShown = true
     }
@@ -141,6 +141,6 @@ export const story = new StoryManager()
 export const OBJECTIVE_TEXT: Record<Exclude<ObjectiveId, null>, string> = {
   leave_home: 'از خانه خارج شو',
   reach_meetup: 'به محل قرار برس',
-  go_left: 'مسیر سمت چپ را ادامه بده',
+  go_right: 'مسیر سمت راست را ادامه بده',
   find_saman: 'سامان را پیدا کن'
 }
