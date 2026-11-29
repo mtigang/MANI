@@ -3,7 +3,7 @@ import { InputManager } from './systems/InputManager'
 import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
-import { createRealisticBed, createRealisticSofa, createRealisticTV, createRealisticWardrobe, createRealisticChair } from './systems/Furniture'
+import { createRealisticBed, createRealisticSofa, createRealisticTV, createRealisticWardrobe, createRealisticChair, createKitchenUnit, createFridge } from './systems/Furniture'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { FirstPersonBody } from './systems/FirstPersonBody'
@@ -297,7 +297,7 @@ export class Game {
 
   async init() {
     // Brighter lighting
-    const ambient = new THREE.AmbientLight(0x5a6080, 0.55)
+    const ambient = new THREE.AmbientLight(0x6a7090, 0.75)
     this.scene.add(ambient)
 
     const dir = new THREE.DirectionalLight(0xc0d0e8, 0.7)
@@ -366,26 +366,25 @@ export class Game {
     this.addBox(0.75, 1.25, half - 0.05, 0.18, 2.5, 0.22, frameMat)
     this.addBox(0, 2.55, half - 0.05, 1.7, 0.18, 0.22, frameMat)
 
-    // Living: 4 sofas around center coffee table
-    createRealisticSofa(this.scene, 1.8, 0.2)
-    this.addCollider(1.8, 0.2, 1.1, 0.55)
-    createRealisticSofa(this.scene, -1.8, 0.2)
-    this.addCollider(-1.8, 0.2, 1.1, 0.55)
-    // rotate two sofas via nested groups would need API – place facing table as side seats using chairs+sofa mix
-    createRealisticSofa(this.scene, 0, 2.0)
-    this.addCollider(0, 2.0, 1.1, 0.55)
-    createRealisticSofa(this.scene, 0, -1.6)
-    this.addCollider(0, -1.6, 1.1, 0.55)
+    // Living: 4 sofas facing center table
+    // Sofa back faces -localZ; rotate so seat faces table at (0, 0.2)
+    createRealisticSofa(this.scene, 0, 2.2, Math.PI)       // north → faces -Z toward table
+    this.addCollider(0, 2.2, 1.15, 0.6)
+    createRealisticSofa(this.scene, 0, -1.8, 0)            // south → faces +Z toward table
+    this.addCollider(0, -1.8, 1.15, 0.6)
+    createRealisticSofa(this.scene, 2.2, 0.2, -Math.PI / 2) // east → faces -X toward table
+    this.addCollider(2.2, 0.2, 0.6, 1.15)
+    createRealisticSofa(this.scene, -2.2, 0.2, Math.PI / 2) // west → faces +X toward table
+    this.addCollider(-2.2, 0.2, 0.6, 1.15)
     // Coffee table center
     const tableWood = new THREE.MeshStandardMaterial({ color: 0x5a3e2b, roughness: 0.5 })
     this.addBox(0, 0.35, 0.2, 1.4, 0.08, 0.9, tableWood)
     this.addBox(0, 0.18, 0.2, 0.12, 0.35, 0.12, tableWood)
     this.addCollider(0, 0.2, 0.8, 0.55)
 
-    // TV wall
-    createRealisticTV(this.scene, 4.2, -2.5)
-    this.addCollider(4.2, -2.5, 0.9, 0.4)
-    this.addNewsScreen(4.2, 0.95, -2.42)
+    // TV flush on right wall – collider so cannot pass behind
+    createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
+    this.addCollider(5.7, -2.5, 0.35, 1.0)
 
     // Bedroom
     createRealisticBed(this.scene, -3.8, -3.8)
@@ -426,7 +425,7 @@ export class Game {
     this.addCollider(-4.0, 3.8, 0.8, 0.4)
     createRealisticChair(this.scene, -4.0, 3.1, 0)
 
-    this.createKitchen(-4.5, 4.5)
+    this.createKitchen(-4.2, 4.2)
 
     // Window
     const glassMat = new THREE.MeshStandardMaterial({
@@ -451,36 +450,11 @@ export class Game {
   }
 
   private createKitchen(cx: number, cz: number) {
-    const counter = new THREE.MeshStandardMaterial({ color: 0xe0d8cc, roughness: 0.5 })
-    const cabinet = new THREE.MeshStandardMaterial({ color: 0x6b5344, roughness: 0.58 })
-    const steel = new THREE.MeshStandardMaterial({ color: 0xb8c0c8, metalness: 0.7, roughness: 0.28 })
-    // Counter run
-    this.addBox(cx, 0.45, cz, 3.2, 0.9, 0.7, cabinet)
-    this.addCollider(cx, cz, 1.7, 0.45)
-    this.addBox(cx, 0.92, cz, 3.2, 0.06, 0.72, counter)
-    // Upper cabinets
-    this.addBox(cx, 2.5, cz - 0.12, 3.2, 0.75, 0.42, cabinet)
-    // Sink
-    this.addBox(cx - 0.8, 0.95, cz + 0.05, 0.55, 0.08, 0.42, steel)
-    // Faucet
-    this.addBox(cx - 0.8, 1.15, cz - 0.1, 0.05, 0.35, 0.05, steel)
-    // Stove
-    this.addBox(cx + 0.6, 0.96, cz + 0.05, 0.6, 0.05, 0.48, steel)
-    for (const ox of [-0.14, 0.14]) {
-      for (const oz of [-0.1, 0.1]) {
-        const burner = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.09, 0.09, 0.03, 10),
-          new THREE.MeshStandardMaterial({ color: 0x222228 })
-        )
-        burner.position.set(cx + 0.6 + ox, 1.0, cz + 0.05 + oz)
-        this.scene.add(burner)
-      }
-    }
-    // Fridge
-    this.addBox(cx - 2.0, 1.05, cz + 1.0, 0.75, 2.1, 0.75, steel)
-    this.addCollider(cx - 2.0, cz + 1.0, 0.48, 0.48)
-    // Fridge handle
-    this.addBox(cx - 1.6, 1.1, cz + 1.38, 0.04, 0.35, 0.04, new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8 }))
+    // Unit along north wall of kitchen corner, facing into room (-Z from wall at +Z)
+    createKitchenUnit(this.scene, cx, cz, Math.PI)
+    this.addCollider(cx, cz, 1.8, 0.5)
+    createFridge(this.scene, cx - 2.2, cz - 0.2, Math.PI / 2)
+    this.addCollider(cx - 2.2, cz - 0.2, 0.5, 0.5)
   }
 
   private addNewsScreen(x: number, y: number, z: number) {
@@ -520,46 +494,48 @@ export class Game {
 
 
   private createCorridorAndStairs() {
+    // Short hallway only – does NOT extend into the street
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0c4, roughness: 0.88 })
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x8a8070, roughness: 0.75 })
-    const hall = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 8), floorMat)
+    // Short hall (room door at z=6 → exit ~z=8.5)
+    const hall = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.2), floorMat)
     hall.rotation.x = -Math.PI / 2
-    hall.position.set(0, 0.02, 10)
+    hall.position.set(0, 0.02, 7.4)
     this.scene.add(hall)
-    this.addBox(-1.6, 1.5, 10, 0.15, 3.0, 8, wallMat)
-    this.addCollider(-1.6, 10, 0.2, 4.2)
-    this.addBox(1.6, 1.5, 10, 0.15, 3.0, 8, wallMat)
-    this.addCollider(1.6, 10, 0.2, 4.2)
+    this.addBox(-1.55, 1.5, 7.4, 0.15, 3.0, 3.2, wallMat)
+    this.addCollider(-1.55, 7.4, 0.2, 1.7)
+    this.addBox(1.55, 1.5, 7.4, 0.15, 3.0, 3.2, wallMat)
+    this.addCollider(1.55, 7.4, 0.2, 1.7)
+    // Neighbor door detail
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.6 })
-    this.addBox(-1.55, 1.1, 8.5, 0.08, 2.1, 0.9, doorMat)
-    this.addBox(1.55, 1.1, 11.5, 0.08, 2.1, 0.9, doorMat)
-    const cl = new THREE.PointLight(0xfff0d8, 0.9, 8, 1.5)
-    cl.position.set(0, 2.8, 9)
+    this.addBox(-1.5, 1.1, 7.0, 0.08, 2.1, 0.85, doorMat)
+    // Ceiling light
+    const cl = new THREE.PointLight(0xfff0d8, 0.85, 7, 1.5)
+    cl.position.set(0, 2.8, 7.4)
     this.scene.add(cl)
-    const stepMat = new THREE.MeshStandardMaterial({ color: 0x6a6055, roughness: 0.7 })
-    for (let i = 0; i < 6; i++) {
-      this.addBox(0, 0.08 + i * 0.05, 13.2 + i * 0.35, 2.8, 0.1, 0.4, stepMat)
-    }
-    this.addBox(-1.5, 1.5, 15.2, 0.2, 3.0, 0.2, wallMat)
-    this.addBox(1.5, 1.5, 15.2, 0.2, 3.0, 0.2, wallMat)
+
+    // Exactly TWO entrance steps in front of building (not a tunnel)
+    const stepMat = new THREE.MeshStandardMaterial({ color: 0x7a7065, roughness: 0.75 })
+    this.addBox(0, 0.12, 9.0, 2.4, 0.22, 0.55, stepMat)
+    this.addBox(0, 0.28, 9.45, 2.2, 0.18, 0.5, stepMat)
+
+    // Small courtyard ground in front of house only
     const yard = new THREE.Mesh(
-      new THREE.PlaneGeometry(14, 10),
+      new THREE.PlaneGeometry(10, 4),
       new THREE.MeshStandardMaterial({ color: 0x5a5650, roughness: 0.9 })
     )
     yard.rotation.x = -Math.PI / 2
-    yard.position.set(0, 0.01, 18)
+    yard.position.set(0, 0.01, 10.5)
     this.scene.add(yard)
-    addDetailedBuilding(this.scene, this.colliders, 9.5, 2.0, 6, 7, 2, 2)
-    addDetailedBuilding(this.scene, this.colliders, 9.5, -5.0, 6, 6, 3, 4)
+
+    // Neighbor building to the RIGHT of house – off the street path
+    addDetailedBuilding(this.scene, this.colliders, 10.5, -1.5, 6, 7, 2, 2)
+    addDetailedBuilding(this.scene, this.colliders, -10.5, -1.5, 6, 7, 3, 4)
+    // Metal gate on side, not in street
     const metal = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.6, roughness: 0.35 })
-    this.addBox(5.5, 1.1, 6.5, 0.1, 2.2, 2.5, metal)
-    this.addBox(3.5, 0.4, 8.0, 0.6, 0.8, 0.6, new THREE.MeshStandardMaterial({ color: 0x2a4a2a }))
-    const bike = new THREE.Group()
-    bike.position.set(-4.5, 0, 8.5)
-    const bikeBody = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.7, 0.4), new THREE.MeshStandardMaterial({ color: 0x1a1a22 }))
-    bikeBody.position.y = 0.5
-    bike.add(bikeBody)
-    this.scene.add(bike)
+    this.addBox(6.2, 1.1, 4.5, 0.1, 2.2, 2.2, metal)
+    // Trash
+    this.addBox(4.2, 0.4, 8.8, 0.55, 0.75, 0.55, new THREE.MeshStandardMaterial({ color: 0x2a4a2a }))
   }
 
   private createStreet() {
@@ -602,21 +578,20 @@ export class Game {
       if (i >= -1 && i <= 1) continue // player house gap
       const x = i * 5.8
       const floors = 2 + (Math.abs(i) % 3)
-      addDetailedBuilding(this.scene, this.colliders, x, 0.8, 5.4, 6.5, floors, i + 5)
+      addDetailedBuilding(this.scene, this.colliders, x, -1.0, 5.4, 5.5, floors, i + 5)
     }
 
-    // Fill alley gaps between our house (±6) and neighbors with courtyard walls / small structures
-    // Left neighbor courtyard wall
+    // Short courtyard walls near house only – do not block street
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.85 })
-    this.addBox(-8.5, 1.2, 3.5, 0.25, 2.4, 8, wallMat)
-    this.addCollider(-8.5, 3.5, 0.25, 4.2)
-    this.addBox(8.5, 1.2, 3.5, 0.25, 2.4, 8, wallMat)
-    this.addCollider(8.5, 3.5, 0.25, 4.2)
-    // Small yard sheds
-    this.addBox(-7.2, 0.9, 2.0, 2.0, 1.8, 2.5, wallMat)
-    this.addCollider(-7.2, 2.0, 1.1, 1.4)
-    this.addBox(7.2, 0.9, 2.0, 2.0, 1.8, 2.5, wallMat)
-    this.addCollider(7.2, 2.0, 1.1, 1.4)
+    this.addBox(-8.5, 1.2, 1.5, 0.25, 2.4, 4, wallMat)
+    this.addCollider(-8.5, 1.5, 0.25, 2.2)
+    this.addBox(8.5, 1.2, 1.5, 0.25, 2.4, 4, wallMat)
+    this.addCollider(8.5, 1.5, 0.25, 2.2)
+    // Small yard sheds behind house line
+    this.addBox(-7.2, 0.9, 0.5, 2.0, 1.8, 2.2, wallMat)
+    this.addCollider(-7.2, 0.5, 1.1, 1.2)
+    this.addBox(7.2, 0.9, 0.5, 2.0, 1.8, 2.2, wallMat)
+    this.addCollider(7.2, 0.5, 1.1, 1.2)
 
     // Street lamps both sidewalks (not blocking door at x≈0)
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x1a1a20, metalness: 0.5, roughness: 0.45 })
@@ -795,11 +770,50 @@ export class Game {
       this.uiRoot.appendChild(this.policeHint)
     }
     this.policeHint.textContent = msg
+    this.policeHint.style.transition = 'opacity 0.25s ease'
+    this.policeHint.style.opacity = '1'
     this.policeHint.style.display = 'block'
   }
 
   private hidePoliceHint() {
-    if (this.policeHint) this.policeHint.style.display = 'none'
+    if (!this.policeHint) return
+    this.policeHint.style.transition = 'opacity 0.45s ease'
+    this.policeHint.style.opacity = '0'
+    setTimeout(() => {
+      if (this.policeHint) {
+        this.policeHint.style.display = 'none'
+        this.policeHint.style.opacity = '1'
+      }
+    }, 450)
+  }
+
+
+  private onPoliceFail() {
+    this.camShake = 1.5
+    this.storyUI.showSubtitle('باید برگردم...', 2000)
+    this.input.setEnabled(false)
+    this.hidePoliceHint()
+    const startExp = this.renderer.toneMappingExposure
+    let fade = 0
+    const fadeIn = () => {
+      fade += 0.05
+      this.renderer.toneMappingExposure = Math.max(0.05, startExp * (1 - fade))
+      if (fade < 1) {
+        requestAnimationFrame(fadeIn)
+      } else {
+        this.player.position.set(-2.5, 1.6, -2.0)
+        this.player.yaw = 0
+        this.player.pitch = 0
+        this.player.velocity.set(0, 0, 0)
+        this.player.sitting = false
+        this.renderer.toneMappingExposure = startExp
+        this.camShake = 0
+        setTimeout(() => {
+          if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
+        }, 400)
+      }
+    }
+    fadeIn()
   }
 
   private getFootSurface(): FootSurface {
@@ -930,12 +944,14 @@ export class Game {
 
       // Police line AI
       if (this.policeLine) {
-        this.policeLine.update(
+        const failed = this.policeLine.update(
           t,
+          dt,
           this.player.position,
           (msg) => this.showPoliceHint(msg),
-          () => this.onPoliceShot()
+          () => this.hidePoliceHint()
         )
+        if (failed) this.onPoliceFail()
       }
 
       // FP body
