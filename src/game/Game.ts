@@ -921,6 +921,14 @@ export class Game {
       yaw: this.player.yaw,
       completed: { introSeen: true, leftHouse: true, reachedStreet: true }
     })
+    // Face Saman immediately on talk
+    {
+      const dx = this.samanPos.x - this.player.position.x
+      const dz = this.samanPos.z - this.player.position.z
+      this.player.yaw = Math.atan2(-dx, -dz)
+      this.player.pitch = -0.05
+      this.player.applyToCamera(this.camera)
+    }
     this.ending = { t: 0, phase: 0 }
     if (!this.endingFadeEl) {
       this.endingFadeEl = document.createElement('div')
@@ -935,36 +943,45 @@ export class Game {
     const t = this.ending.t
     const target = this.samanPos
 
-    // 0–1.5s: rotate camera toward Saman
-    if (t < 1.5) {
+    // 0–1.5s: face Saman (yaw matches PlayerController forward = -sin/cos)
+    if (t < 2.0) {
       const dx = target.x - this.player.position.x
       const dz = target.z - this.player.position.z
-      const wantYaw = Math.atan2(dx, dz)
-      this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, wantYaw, Math.min(1, dt * 2.2))
-      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, -0.08, dt * 1.5)
+      // forward = (-sin(yaw), 0, -cos(yaw)) must point toward target
+      const wantYaw = Math.atan2(-dx, -dz)
+      const k = Math.min(1, dt * 3.5)
+      this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, wantYaw, k)
+      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, -0.05, k)
+      this.player.applyToCamera(this.camera)
+    } else {
+      // Keep facing Saman during dialogue
+      const dx = target.x - this.player.position.x
+      const dz = target.z - this.player.position.z
+      this.player.yaw = Math.atan2(-dx, -dz)
+      this.player.pitch = -0.05
       this.player.applyToCamera(this.camera)
     }
 
-    // 1.5–6s: subtitles
-    if (t >= 1.5 && this.ending.phase < 1) {
+    // Dialogue beats (player stays facing Saman)
+    if (t >= 1.2 && this.ending.phase < 1) {
       this.ending.phase = 1
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 2000)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 2800)
     }
-    if (t >= 3.2 && this.ending.phase < 2) {
+    if (t >= 4.0 && this.ending.phase < 2) {
       this.ending.phase = 2
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 2200)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 3200)
     }
-    if (t >= 5.0 && this.ending.phase < 3) {
+    if (t >= 7.2 && this.ending.phase < 3) {
       this.ending.phase = 3
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 1800)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 2800)
     }
 
-    // 6–8s: fade to black via CSS
-    if (t >= 6.0 && this.ending.phase < 4) {
+    // Fade after conversation
+    if (t >= 10.0 && this.ending.phase < 4) {
       this.ending.phase = 4
       this.endingFadeEl?.classList.add('active')
     }
-    if (t >= 7.8 && this.ending.phase < 5) {
+    if (t >= 11.6 && this.ending.phase < 5) {
       this.ending.phase = 5
       story.endChapter()
       this.storyUI.showChapterEnd()
