@@ -1,0 +1,19 @@
+Furniture GLB models by vinish.dev
+License: Creative Commons Attribution 4.0 (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Source: https://vinish.dev/free-3d-models/furniture
+         https://vinish.dev/free-3d-models/kitchen
+
+Models used:
+- Three-Seat Sofa (sofa.glb)
+- Double Bed (double-bed.glb)
+- Coffee Table (coffee-table.glb)
+- Wardrobe (wardrobe.glb)
+- Floor Lamp (floor-lamp.glb)
+- Dining Chair (dining-chair.glb)
+- Fridge Freezer (fridge-freezer.glb)
+- Sink Unit (sink-unit.glb)
+- Range Cooker (range-cooker.glb)
+- Base Cabinet (base-cabinet.glb)
+- Wall Cabinet (wall-cabinet.glb)
