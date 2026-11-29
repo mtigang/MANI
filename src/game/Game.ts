@@ -181,10 +181,11 @@ export class Game {
 
   private onPhoneClosed() {
     this.input.setUiMode(false)
+    // Player must right-click to re-lock look; cursor stays visible until then
     story.onPhoneOpened()
     if (!story.flags.innerVoicePlayed) {
       story.onInnerVoice()
-      this.storyUI.showSubtitle('فقط می‌رم ببینم چه خبره...', 3500)
+      this.storyUI.showSubtitle('کلیک راست: نگاه · ESC: ماوس', 3200)
     }
   }
 
@@ -1248,7 +1249,7 @@ export class Game {
       }
 
       if (this.input.consumeInventory()) this.toggleInventory()
-      if (this.input.consumePause()) this.togglePause()
+      // Pause only via HUD menu button – ESC is reserved for showing mouse
     } else if (this.state === 'intro' || this.state === 'menu' || this.state === 'settings') {
       this.camera.position.set(
         Math.sin(t * 0.1) * 0.4,
