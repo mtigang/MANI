@@ -1,11 +1,13 @@
 import * as THREE from 'three'
+import { spawnCharacter } from './CharacterGLB'
 
 /**
  * Civilian NPC "Saman" – distinguishable from crowd.
  * Head tracks player within 10m.
  */
 export class SamanNPC {
-  readonly group = new THREE.Group()
+  private useGlb = false
+  group = new THREE.Group()
   private head: THREE.Group
   private baseYaw: number
 
@@ -71,24 +73,39 @@ export class SamanNPC {
     scene.add(this.group)
   }
 
-  /** Turn head (and slight body) toward player if within 10m */
+  /** Prefer Kenney character GLB; keep marker if load fails */
+  async loadGlb(scene: THREE.Object3D) {
+    const m = await spawnCharacter(scene, this.group.position.x, this.group.position.z, this.baseYaw, 1, 1.8)
+    if (m) {
+      scene.remove(this.group)
+      this.group = m
+      this.head = m
+      this.useGlb = true
+    } else {
+      scene.add(this.group)
+    }
+  }
+
+  /** Turn toward player if within 10m */
   update(playerPos: THREE.Vector3) {
     const dx = playerPos.x - this.group.position.x
     const dz = playerPos.z - this.group.position.z
     const dist = Math.sqrt(dx * dx + dz * dz)
     if (dist < 10 && dist > 0.1) {
       const targetYaw = Math.atan2(dx, dz)
-      // Head local yaw relative to body
-      let dy = targetYaw - this.group.rotation.y
-      while (dy > Math.PI) dy -= Math.PI * 2
-      while (dy < -Math.PI) dy += Math.PI * 2
-      dy = Math.max(-0.9, Math.min(0.9, dy))
-      this.head.rotation.y = THREE.MathUtils.lerp(this.head.rotation.y, dy, 0.08)
-      // Slight body turn
-      this.group.rotation.y = THREE.MathUtils.lerp(this.group.rotation.y, targetYaw, 0.02)
+      this.group.rotation.y = THREE.MathUtils.lerp(this.group.rotation.y, targetYaw, 0.04)
+      if (!this.useGlb && this.head !== this.group) {
+        let dy = targetYaw - this.group.rotation.y
+        while (dy > Math.PI) dy -= Math.PI * 2
+        while (dy < -Math.PI) dy += Math.PI * 2
+        dy = Math.max(-0.9, Math.min(0.9, dy))
+        this.head.rotation.y = THREE.MathUtils.lerp(this.head.rotation.y, dy, 0.08)
+      }
     } else {
-      this.head.rotation.y = THREE.MathUtils.lerp(this.head.rotation.y, 0, 0.05)
       this.group.rotation.y = THREE.MathUtils.lerp(this.group.rotation.y, this.baseYaw, 0.03)
+      if (!this.useGlb && this.head !== this.group) {
+        this.head.rotation.y = THREE.MathUtils.lerp(this.head.rotation.y, 0, 0.05)
+      }
     }
   }
 
