@@ -7,7 +7,7 @@ export class VehicleManager {
   private fireTruck: THREE.Group | null = null
   private spawned = false
   private done = false
-  private speed = -12
+  private speed = -14
 
   async ensureLoaded() {
     // preload optional
@@ -21,7 +21,7 @@ export class VehicleManager {
       const m = await loadModel(MODELS.fireTruck)
       normalizeVehicle(m, 8)
       m.position.set(40, 0, 17.5)
-      m.rotation.y = Math.PI / 2 // face -X travel
+      m.rotation.y = -Math.PI / 2 // face -X
       scene.add(m)
       this.fireTruck = m
       void audio.playSiren(() => m.position)

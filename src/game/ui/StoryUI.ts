@@ -48,9 +48,18 @@ export class StoryUI {
     this.subtitleEl = this.root.querySelector('#subtitle-line')!
     this.endEl = this.root.querySelector('#chapter-end')!
 
-    this.root.querySelector('.phone-close')!.addEventListener('click', () => {
+    const closePhone = () => {
+      if (this.phoneEl.classList.contains('hidden')) return
       this.hidePhone()
       this.onPhoneAck()
+    }
+    this.root.querySelector('.phone-close')!.addEventListener('click', closePhone)
+    window.addEventListener('keydown', (e) => {
+      if (this.phoneEl.classList.contains('hidden')) return
+      if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
+        e.preventDefault()
+        closePhone()
+      }
     })
 
     story.onChange((_s, obj) => this.refreshObjective(obj))

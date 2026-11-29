@@ -3,6 +3,7 @@ import type { AABB } from './Collision'
 import { audio } from '../core/AudioManager'
 import { loadModel, MODELS, normalizeVehicle, groundToFloor } from './AssetLoader'
 import { spawnCharacter } from './CharacterGLB'
+// Police uniform tint (dark)
 
 export class PoliceLine {
   private colliders: AABB[] = []
@@ -28,7 +29,7 @@ export class PoliceLine {
     // Front row officers
     for (let i = 0; i < zs.length; i++) {
       const z = zs[i]
-      const o = await spawnCharacter(this.scene, this.lineX, z, facePlayer + (i % 3 - 1) * 0.05, i, 1.78)
+      const o = await spawnCharacter(this.scene, this.lineX, z, facePlayer + (i % 3 - 1) * 0.05, i, 1.78, 0x1a3d2e)
       if (o) {
         this.officers.push(o)
         const c = { minX: this.lineX - 0.4, maxX: this.lineX + 0.4, minZ: z - 0.35, maxZ: z + 0.35 }
@@ -40,7 +41,7 @@ export class PoliceLine {
     for (let i = 0; i < zs2.length; i++) {
       const z = zs2[i]
       const x = this.lineX + (this.lineX < 0 ? -1.2 : 1.2)
-      const o = await spawnCharacter(this.scene, x, z, facePlayer, i + 3, 1.78)
+      const o = await spawnCharacter(this.scene, x, z, facePlayer, i + 3, 1.78, 0x1a3d2e)
       if (o) {
         this.officers.push(o)
         const c = { minX: x - 0.4, maxX: x + 0.4, minZ: z - 0.35, maxZ: z + 0.35 }

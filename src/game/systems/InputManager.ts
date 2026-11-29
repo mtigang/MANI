@@ -5,6 +5,7 @@ export type InputState = {
   jump: boolean
   interact: boolean
   pause: boolean
+  inventory: boolean
   lookX: number
   lookY: number
 }
@@ -12,13 +13,15 @@ export type InputState = {
 export class InputManager {
   state: InputState = {
     forward: 0, right: 0, run: false, jump: false,
-    interact: false, pause: false, lookX: 0, lookY: 0
+    interact: false, pause: false, inventory: false, lookX: 0, lookY: 0
   }
 
   private keys = new Set<string>()
   private pointerLocked = false
   private isMobile = false
   private enabled = false
+  /** When true, movement allowed but pointer not auto-locked (e.g. phone UI) */
+  private uiMode = false
 
   constructor(private canvas: HTMLCanvasElement) {
     this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0
@@ -27,12 +30,20 @@ export class InputManager {
 
   setEnabled(v: boolean) {
     this.enabled = v
-    if (v) this.lockPointer()
-    else this.unlockPointer()
+    if (!v) {
+      this.unlockPointer()
+      this.keys.clear()
+    }
+  }
+
+  /** Show cursor for UI (phone, inventory). Does not disable WASD unless requested. */
+  setUiMode(v: boolean) {
+    this.uiMode = v
+    if (v) this.unlockPointer()
   }
 
   lockPointer() {
-    if (this.isMobile || !this.enabled) return
+    if (this.isMobile || !this.enabled || this.uiMode) return
     if (document.pointerLockElement !== this.canvas) {
       this.canvas.requestPointerLock?.()
     }
@@ -53,23 +64,41 @@ export class InputManager {
       if (!this.enabled) return
       if (e.code === 'Space') e.preventDefault()
       this.keys.add(e.code)
-      if (e.code === 'Escape') this.state.pause = true
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        // ESC shows mouse; second ESC can pause from Game if already unlocked
+        if (this.pointerLocked) {
+          this.unlockPointer()
+        } else {
+          this.state.pause = true
+        }
+      }
       if (e.code === 'KeyE') this.state.interact = true
+      if (e.code === 'KeyI') this.state.inventory = true
     })
     window.addEventListener('keyup', e => {
       this.keys.delete(e.code)
       if (e.code === 'KeyE') this.state.interact = false
+      if (e.code === 'KeyI') this.state.inventory = false
     })
-    this.canvas.addEventListener('click', () => {
-      if (this.enabled && !this.isMobile) this.lockPointer()
+    // Right-click: lock pointer and enable look
+    this.canvas.addEventListener('contextmenu', e => {
+      e.preventDefault()
+      if (this.enabled && !this.isMobile && !this.uiMode) this.lockPointer()
+    })
+    // Left click also locks when not in UI mode (fallback)
+    this.canvas.addEventListener('click', e => {
+      if (e.button === 0 && this.enabled && !this.isMobile && !this.uiMode) {
+        this.lockPointer()
+      }
     })
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas
       this.canvas.style.cursor = this.pointerLocked ? 'none' : 'default'
+      document.body.style.cursor = this.pointerLocked ? 'none' : 'default'
     })
-    // High-rate mouse look – apply immediately, no smoothing lag
     document.addEventListener('mousemove', e => {
-      if (this.enabled && this.pointerLocked) {
+      if (this.enabled && this.pointerLocked && !this.uiMode) {
         this.state.lookX += e.movementX
         this.state.lookY += e.movementY
       }
@@ -103,6 +132,12 @@ export class InputManager {
   consumeInteract() {
     const i = this.state.interact
     this.state.interact = false
+    return i
+  }
+
+  consumeInventory() {
+    const i = this.state.inventory
+    this.state.inventory = false
     return i
   }
 }

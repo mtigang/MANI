@@ -75,6 +75,9 @@ export class Game {
   private samanSmsShown = false
   private ending: { t: number; phase: number } | null = null
   private endingFadeEl: HTMLDivElement | null = null
+  private inventoryOpen = false
+  private inventoryEl: HTMLDivElement | null = null
+  private hasWeapon = true
   private vehicleManager = new VehicleManager()
 
   constructor(canvas: HTMLCanvasElement) {
@@ -177,6 +180,7 @@ export class Game {
   }
 
   private onPhoneClosed() {
+    this.input.setUiMode(false)
     story.onPhoneOpened()
     if (!story.flags.innerVoicePlayed) {
       story.onInnerVoice()
@@ -319,7 +323,7 @@ export class Game {
     const ambient = new THREE.AmbientLight(0x6a7090, 0.75)
     this.scene.add(ambient)
 
-    const dir = new THREE.DirectionalLight(0xc0d0e8, 0.7)
+    const dir = new THREE.DirectionalLight(0xd0d8e8, 1.05)
     dir.position.set(10, 20, 8)
     dir.castShadow = true
     dir.shadow.mapSize.set(this.device === 'mobile' ? 512 : 1024, this.device === 'mobile' ? 512 : 1024)
@@ -332,7 +336,7 @@ export class Game {
     dir.shadow.bias = -0.0003
     this.scene.add(dir)
 
-    const hemi = new THREE.HemisphereLight(0x5a6a90, 0x3a3040, 0.5)
+    const hemi = new THREE.HemisphereLight(0x8aa0c0, 0x4a4038, 0.85)
     this.scene.add(hemi)
 
     await this.createRoom()
@@ -344,7 +348,7 @@ export class Game {
     this.setupWorldStreaming()
 
     this.player.position.set(0, 1.6, 1.2)
-    await this.streamer!.warm(this.player.position)
+    void this.streamer!.warm(this.player.position) // non-blocking outdoor chunks
     this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
     await this.saman.loadGlb(this.scene)
     this.colliders.push({
@@ -511,7 +515,7 @@ export class Game {
     await load('coffeeTable', 0, 0.3, 0, 0.45)
     this.addCollider(0, 0.3, 0.75, 0.5)
     // Bedroom corner
-    await load('bed', -3.5, -3.8, Math.PI / 2, 0.85)
+    await load('bed', -3.5, -3.8, Math.PI / 2, 1.35)
     this.addCollider(-3.5, -3.8, 1.3, 1.1)
     await load('wardrobe', -5.3, -0.5, Math.PI / 2, 2.2)
     this.addCollider(-5.3, -0.5, 0.5, 0.8)
@@ -880,8 +884,15 @@ export class Game {
 
 
   private onPoliceFail() {
-    this.camShake = 1.5
-    this.storyUI.showSubtitle('باید برگردم...', 2000)
+    this.camShake = 2.2
+    // Stylized shot flash
+    const flash = document.createElement('div')
+    flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0.85;z-index:280;pointer-events:none'
+    this.uiRoot.appendChild(flash)
+    setTimeout(() => { flash.style.transition='opacity 0.35s'; flash.style.opacity='0' }, 40)
+    setTimeout(() => flash.remove(), 400)
+    audio.playPoliceWarn()
+    this.storyUI.showSubtitle('شلیک! باید برگردم...', 2200)
     this.input.setEnabled(false)
     this.hidePoliceHint()
     const startExp = this.renderer.toneMappingExposure
@@ -907,6 +918,29 @@ export class Game {
     fadeIn()
   }
 
+
+
+  private toggleInventory() {
+    this.inventoryOpen = !this.inventoryOpen
+    if (this.inventoryOpen) {
+      this.input.setUiMode(true)
+      if (!this.inventoryEl) {
+        this.inventoryEl = document.createElement('div')
+        this.inventoryEl.id = 'inventory-panel'
+        this.inventoryEl.innerHTML = `
+          <div class="inv-card">
+            <h3>موجودی</h3>
+            <div class="inv-slot">${this.hasWeapon ? '🔫 اسلحه' : 'خالی'}</div>
+            <p class="inv-hint">I بستن · ESC ماوس</p>
+          </div>`
+        this.uiRoot.appendChild(this.inventoryEl)
+      }
+      this.inventoryEl.classList.add('open')
+    } else {
+      this.inventoryEl?.classList.remove('open')
+      this.input.setUiMode(false)
+    }
+  }
 
   private playEnding() {
     if (this.endingPlayed && this.ending) return
@@ -1112,7 +1146,10 @@ export class Game {
           audio.playStand()
           // Prompt to check phone
           setTimeout(() => {
-            if (!story.flags.phoneSeen) this.storyUI.showPhone()
+            if (!story.flags.phoneSeen) {
+              this.input.setUiMode(true)
+              this.storyUI.showPhone()
+            }
           }, 800)
         }
       } else {
@@ -1126,7 +1163,10 @@ export class Game {
         const sd = this.saman ? this.player.position.distanceTo(this.saman.position) : 999
         if (!story.flags.phoneSeen && pd < 1.8) {
           this.showInteractHint('E  ·  دیدن پیام')
-          if (this.input.consumeInteract()) this.storyUI.showPhone()
+          if (this.input.consumeInteract()) {
+              this.input.setUiMode(true)
+              this.storyUI.showPhone()
+            }
         } else if (this.door.canInteract(this.player.position)) {
           const label = this.door.isOpened ? 'E  ·  بستن در' : 'E  ·  باز کردن در'
           this.showInteractHint(label)
@@ -1206,6 +1246,7 @@ export class Game {
         })
       }
 
+      if (this.input.consumeInventory()) this.toggleInventory()
       if (this.input.consumePause()) this.togglePause()
     } else if (this.state === 'intro' || this.state === 'menu' || this.state === 'settings') {
       this.camera.position.set(
