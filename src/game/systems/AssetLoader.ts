@@ -19,19 +19,15 @@ function fixMaterials(root: THREE.Object3D) {
     for (const mat of mats) {
       if (!mat) continue
       const m = mat as THREE.MeshStandardMaterial
-      // Kenney models often rely on vertex colors
-      if (mesh.geometry?.attributes?.color) {
-        m.vertexColors = true
-      }
+      if (mesh.geometry?.attributes?.color) m.vertexColors = true
       if (m.map) {
         m.map.colorSpace = THREE.SRGBColorSpace
         m.map.needsUpdate = true
       }
-      // Avoid pure white wash if color is default and no map
-      if (!m.map && !m.vertexColors) {
-        if (!m.color || (m.color.r > 0.95 && m.color.g > 0.95 && m.color.b > 0.95)) {
-          // leave; will tint per-use if needed
-        }
+      // Ensure base color not wiped
+      if (m.map && m.color) {
+        // keep white multiplier so texture shows true colors
+        m.color.setRGB(1, 1, 1)
       }
       m.needsUpdate = true
     }
@@ -53,7 +49,6 @@ export async function loadModel(path: string): Promise<THREE.Group> {
   return clone
 }
 
-/** Tint all materials (e.g. police uniform dark blue-green) */
 export function tintModel(root: THREE.Object3D, color: number, intensity = 0.55) {
   const c = new THREE.Color(color)
   root.traverse((obj) => {
@@ -65,11 +60,8 @@ export function tintModel(root: THREE.Object3D, color: number, intensity = 0.55)
       m.needsUpdate = true
       return m
     }
-    if (Array.isArray(mesh.material)) {
-      mesh.material = mesh.material.map(apply)
-    } else {
-      mesh.material = apply(mesh.material)
-    }
+    if (Array.isArray(mesh.material)) mesh.material = mesh.material.map(apply)
+    else mesh.material = apply(mesh.material)
   })
 }
 
@@ -88,7 +80,6 @@ export function placeModel(
   return model
 }
 
-/** Paths under public/assets/models */
 export const MODELS = {
   sofa: 'assets/models/sofa.glb',
   bed: 'assets/models/double-bed.glb',
@@ -106,6 +97,7 @@ export const MODELS = {
   sedan: 'assets/models/vehicles/sedan.glb',
   suv: 'assets/models/vehicles/suv.glb',
   taxi: 'assets/models/vehicles/taxi.glb',
+  weapon: 'assets/models/weapons/blaster.glb',
   buildingA: 'assets/models/outdoor/building-type-a.glb',
   buildingB: 'assets/models/outdoor/building-type-b.glb',
   buildingC: 'assets/models/outdoor/building-type-c.glb',
@@ -136,10 +128,7 @@ export function normalizeVehicle(group: THREE.Group, targetLength: number) {
   const size = new THREE.Vector3()
   box.getSize(size)
   const longest = Math.max(size.x, size.z)
-  if (longest > 0.001) {
-    const s = targetLength / longest
-    group.scale.multiplyScalar(s)
-  }
+  if (longest > 0.001) group.scale.multiplyScalar(targetLength / longest)
   box.setFromObject(group)
   group.position.y -= box.min.y
 }
@@ -149,9 +138,19 @@ export function groundToFloor(model: THREE.Group, targetHeight?: number) {
   const size = new THREE.Vector3()
   box.getSize(size)
   if (targetHeight && size.y > 0.01) {
-    const s = targetHeight / size.y
-    model.scale.multiplyScalar(s)
+    model.scale.multiplyScalar(targetHeight / size.y)
     box.setFromObject(model)
   }
   model.position.y -= box.min.y
+}
+
+/** AABB from model world bounds with padding */
+export function colliderFromObject(obj: THREE.Object3D, pad = 0.1) {
+  const box = new THREE.Box3().setFromObject(obj)
+  return {
+    minX: box.min.x - pad,
+    maxX: box.max.x + pad,
+    minZ: box.min.z - pad,
+    maxZ: box.max.z + pad
+  }
 }

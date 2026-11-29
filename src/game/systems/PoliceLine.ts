@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { AABB } from './Collision'
 import { audio } from '../core/AudioManager'
-import { loadModel, MODELS, normalizeVehicle, groundToFloor } from './AssetLoader'
+import { loadModel, MODELS, normalizeVehicle, groundToFloor, colliderFromObject } from './AssetLoader'
 import { spawnCharacter } from './CharacterGLB'
 // Police uniform tint (dark)
 
@@ -61,13 +61,10 @@ export class PoliceLine {
         car.position.set(carXs, 0, z)
         groundToFloor(car)
         this.scene.add(car)
+        const col = colliderFromObject(car, 0.15)
+        sharedColliders.push(col)
+        this.colliders.push(col)
         const box = new THREE.Box3().setFromObject(car)
-        sharedColliders.push({
-          minX: box.min.x - 0.1,
-          maxX: box.max.x + 0.1,
-          minZ: box.min.z - 0.1,
-          maxZ: box.max.z + 0.1
-        })
         // Roof siren lights from bounds
         const s = this.makeSiren(
           (box.min.x + box.max.x) / 2,

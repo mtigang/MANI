@@ -4,7 +4,7 @@ import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
 import { createRealisticTV } from './systems/Furniture'
-import { loadModel, MODELS, groundToFloor, normalizeVehicle } from './systems/AssetLoader'
+import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
@@ -664,7 +664,6 @@ export class Game {
   }
 
   private async spawnVehicles() {
-    // Parked civilian cars only (GLB). Moving fire truck is VehicleManager.
     const place = async (key: 'sedan' | 'suv' | 'taxi', x: number, z: number, rotY: number) => {
       try {
         const m = await loadModel(MODELS[key])
@@ -673,6 +672,7 @@ export class Game {
         m.position.set(x, 0, z)
         groundToFloor(m)
         this.scene.add(m)
+        this.colliders.push(colliderFromObject(m, 0.12))
       } catch (e) {
         console.warn('Vehicle GLB skip', key, e)
       }
@@ -930,7 +930,8 @@ export class Game {
         this.inventoryEl.innerHTML = `
           <div class="inv-card">
             <h3>موجودی</h3>
-            <div class="inv-slot">${this.hasWeapon ? '🔫 اسلحه' : 'خالی'}</div>
+            <div class="inv-slot">${this.hasWeapon ? 'اسلحه · Blaster' : 'خالی'}</div>
+            <p class="inv-sub">مدل سه‌بعدی در موجودی</p>
             <p class="inv-hint">I بستن · ESC ماوس</p>
           </div>`
         this.uiRoot.appendChild(this.inventoryEl)
