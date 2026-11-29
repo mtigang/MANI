@@ -9,6 +9,35 @@ function baseUrl(path: string) {
   return `${base}${path.replace(/^\//, '')}`
 }
 
+function fixMaterials(root: THREE.Object3D) {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+    for (const mat of mats) {
+      if (!mat) continue
+      const m = mat as THREE.MeshStandardMaterial
+      // Kenney models often rely on vertex colors
+      if (mesh.geometry?.attributes?.color) {
+        m.vertexColors = true
+      }
+      if (m.map) {
+        m.map.colorSpace = THREE.SRGBColorSpace
+        m.map.needsUpdate = true
+      }
+      // Avoid pure white wash if color is default and no map
+      if (!m.map && !m.vertexColors) {
+        if (!m.color || (m.color.r > 0.95 && m.color.g > 0.95 && m.color.b > 0.95)) {
+          // leave; will tint per-use if needed
+        }
+      }
+      m.needsUpdate = true
+    }
+  })
+}
+
 /** Load a GLB once and return a clone ready to place */
 export async function loadModel(path: string): Promise<THREE.Group> {
   const url = baseUrl(path)
@@ -16,16 +45,32 @@ export async function loadModel(path: string): Promise<THREE.Group> {
   if (!template) {
     const gltf = await loader.loadAsync(url)
     template = gltf.scene
-    template.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const m = obj as THREE.Mesh
-        m.castShadow = true
-        m.receiveShadow = true
-      }
-    })
+    fixMaterials(template)
     cache.set(url, template)
   }
-  return template.clone(true)
+  const clone = template.clone(true)
+  fixMaterials(clone)
+  return clone
+}
+
+/** Tint all materials (e.g. police uniform dark blue-green) */
+export function tintModel(root: THREE.Object3D, color: number, intensity = 0.55) {
+  const c = new THREE.Color(color)
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (!mesh.isMesh || !mesh.material) return
+    const apply = (mat: THREE.Material) => {
+      const m = (mat as THREE.MeshStandardMaterial).clone()
+      m.color.lerp(c, intensity)
+      m.needsUpdate = true
+      return m
+    }
+    if (Array.isArray(mesh.material)) {
+      mesh.material = mesh.material.map(apply)
+    } else {
+      mesh.material = apply(mesh.material)
+    }
+  })
 }
 
 export function placeModel(
@@ -43,7 +88,7 @@ export function placeModel(
   return model
 }
 
-/** Paths under public/assets/models — CC BY 4.0 vinish.dev */
+/** Paths under public/assets/models */
 export const MODELS = {
   sofa: 'assets/models/sofa.glb',
   bed: 'assets/models/double-bed.glb',
@@ -86,7 +131,6 @@ export const MODELS = {
   charJ: 'assets/models/characters/character-j.glb'
 } as const
 
-
 export function normalizeVehicle(group: THREE.Group, targetLength: number) {
   const box = new THREE.Box3().setFromObject(group)
   const size = new THREE.Vector3()
@@ -96,12 +140,10 @@ export function normalizeVehicle(group: THREE.Group, targetLength: number) {
     const s = targetLength / longest
     group.scale.multiplyScalar(s)
   }
-  // Recompute and put wheels on ground (y=0)
   box.setFromObject(group)
   group.position.y -= box.min.y
 }
 
-/** Place model so its bottom sits on y=0, with optional target height */
 export function groundToFloor(model: THREE.Group, targetHeight?: number) {
   const box = new THREE.Box3().setFromObject(model)
   const size = new THREE.Vector3()

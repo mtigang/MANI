@@ -668,3 +668,20 @@
   opacity: 0; pointer-events: none; transition: opacity 1.2s ease;
 }
 .ending-fade.active { opacity: 1; pointer-events: auto; }
+
+#inventory-panel {
+  display: none; position: fixed; inset: 0; z-index: 300;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.55);
+}
+#inventory-panel.open { display: flex; }
+.inv-card {
+  background: rgba(20,24,32,0.95); border: 1px solid rgba(126,184,232,0.35);
+  border-radius: 14px; padding: 28px 36px; min-width: 260px; text-align: center; color: #e8eef5;
+}
+.inv-card h3 { margin: 0 0 16px; font-weight: 500; letter-spacing: 0.08em; }
+.inv-slot {
+  background: rgba(255,255,255,0.06); border-radius: 10px; padding: 20px;
+  font-size: 1.15rem; margin-bottom: 12px;
+}
+.inv-hint { opacity: 0.55; font-size: 0.85rem; margin: 0; }
