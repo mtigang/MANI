@@ -1,0 +1,9 @@
+Kenney City Kit assets (CC0 1.0)
+Source: https://kenney.nl
+Mirror: https://github.com/shorepine/kenney
+
+Suburban buildings: city-suburban/building-type-*.glb
+Commercial buildings: city-commercial/building-*.glb
+Characters: blocky-characters/character-*.glb
+Vehicles: car/police.glb, firetruck.glb, sedan.glb, suv.glb, taxi.glb
+License: CC0 – public domain, commercial OK

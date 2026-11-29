@@ -4,10 +4,11 @@ import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
 import { createRealisticTV } from './systems/Furniture'
-import { loadModel, MODELS, groundToFloor } from './systems/AssetLoader'
+import { loadModel, MODELS, groundToFloor, normalizeVehicle } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
+import { spawnCharacter } from './systems/CharacterGLB'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
@@ -335,12 +336,9 @@ export class Game {
     this.scene.add(hemi)
 
     await this.createRoom()
-    this.createCorridorAndStairs()
-    this.createStreet()
-    this.createDoor()
-    this.createFlag()
-    this.createPoliceBlockade()
-    this.spawnVehicles()
+    await this.createStreet()
+    await this.createPoliceBlockade()
+    await this.spawnVehicles()
     this.createStars()
     this.createWorldBounds()
     this.setupWorldStreaming()
@@ -348,7 +346,7 @@ export class Game {
     this.player.position.set(0, 1.6, 1.2)
     await this.streamer!.warm(this.player.position)
     this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
-    this.saman.addTo(this.scene)
+    await this.saman.loadGlb(this.scene)
     this.colliders.push({
       minX: this.samanPos.x - 0.4, maxX: this.samanPos.x + 0.4,
       minZ: this.samanPos.z - 0.4, maxZ: this.samanPos.z + 0.4
@@ -460,7 +458,7 @@ export class Game {
 
     this.createFlag()
     this.createDoor()
-    this.createCorridorAndStairs()
+    await this.createCorridorAndStairs()
 
     // Ceiling fixture
     const fixture = new THREE.Mesh(
@@ -539,7 +537,7 @@ export class Game {
     this.addCollider(-1.8, 4.4, 0.5, 0.5)
   }
 
-  private createCorridorAndStairs() {
+  private async createCorridorAndStairs() {
     // Short hallway only – does NOT extend into the street
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d0c4, roughness: 0.88 })
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x8a8070, roughness: 0.75 })
@@ -575,8 +573,8 @@ export class Game {
     this.scene.add(yard)
 
     // Neighbor building to the RIGHT of house – off the street path
-    addDetailedBuilding(this.scene, this.colliders, 10.5, -1.5, 6, 7, 2, 2)
-    addDetailedBuilding(this.scene, this.colliders, -10.5, -1.5, 6, 7, 3, 4)
+    await addDetailedBuilding(this.scene, this.colliders, 10.5, -1.5, 6, 7, 2, 2)
+    await addDetailedBuilding(this.scene, this.colliders, -10.5, -1.5, 6, 7, 3, 4)
     // Metal gate on side, not in street
     const metal = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.6, roughness: 0.35 })
     this.addBox(6.2, 1.1, 4.5, 0.1, 2.2, 2.2, metal)
@@ -584,7 +582,7 @@ export class Game {
     this.addBox(4.2, 0.4, 8.8, 0.55, 0.75, 0.55, new THREE.MeshStandardMaterial({ color: 0x2a4a2a }))
   }
 
-  private createStreet() {
+  private async createStreet() {
     // Continuous ground plane – no holes
     const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a3834, roughness: 0.95 })
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), groundMat)
@@ -612,18 +610,20 @@ export class Game {
       this.addBox(i * 5, 0.04, 14, 2.2, 0.02, 0.28, markMat)
     }
 
-    // Near buildings only (stream far east/west)
+    // Near buildings – Kenney GLB
+    const nearJobs: Promise<void>[] = []
     for (let i = -3; i <= 3; i++) {
       const x = i * 5.6
       const floors = 3 + (Math.abs(i) % 4)
-      addDetailedBuilding(this.scene, this.colliders, x, 24.5, 5.2, 6.5, floors, i + 3)
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 24.5, 5.2, 6.5, floors, i + 3))
     }
     for (let i = -3; i <= 3; i++) {
       if (i >= -1 && i <= 1) continue
       const x = i * 5.8
       const floors = 2 + (Math.abs(i) % 3)
-      addDetailedBuilding(this.scene, this.colliders, x, -1.0, 5.4, 5.5, floors, i + 5)
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, -1.0, 5.4, 5.5, floors, i + 5))
     }
+    await Promise.all(nearJobs)
 
     // Short courtyard walls near house only – do not block street
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.85 })
@@ -659,27 +659,28 @@ export class Game {
     // Crowd area is streamed via WorldStreamer – register only
   }
 
-  private spawnVehicles() {
-    const makeCar = (color: number, x: number, z: number, speed: number) => {
-      const g = new THREE.Group()
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 1.2, 1.8),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2 })
-      )
-      body.position.y = 0.7
-      g.add(body)
-      g.position.set(x, 0, z)
-      this.scene.add(g)
-      this.vehicles.push({ mesh: g, speed, z })
+  private async spawnVehicles() {
+    // Parked civilian cars only (GLB). Moving fire truck is VehicleManager.
+    const place = async (key: 'sedan' | 'suv' | 'taxi', x: number, z: number, rotY: number) => {
+      try {
+        const m = await loadModel(MODELS[key])
+        normalizeVehicle(m, 4.3)
+        m.rotation.y = rotY
+        m.position.set(x, 0, z)
+        groundToFloor(m)
+        this.scene.add(m)
+      } catch (e) {
+        console.warn('Vehicle GLB skip', key, e)
+      }
     }
-    makeCar(0xcc2222, -20, 14.5, 8)  // fire-ish red
-    makeCar(0x1a4a2a, 25, 13.5, -7) // police green
+    await place('sedan', -8, 17.2, Math.PI * 0.5)
+    await place('taxi', 10, 11.0, -Math.PI * 0.5)
+    await place('suv', 22, 17.0, Math.PI * 0.5)
   }
 
-  private createPoliceBlockade() {
-    // Police on LEFT when exiting house – path continues RIGHT
+  private async createPoliceBlockade() {
     this.policeLine = new PoliceLine(this.scene, -17, 14)
-    this.policeLine.build(this.colliders)
+    await this.policeLine.build(this.colliders)
     this.sirenMeshes = this.policeLine.getSirenMeshes()
     this.sirenLights = this.policeLine.getSirenLights()
   }
@@ -724,12 +725,14 @@ export class Game {
       cx: 22,
       cz: 14,
       radius: 14,
-      build: (group) => {
+      build: async (group) => {
+        const jobs: Promise<void>[] = []
         for (let i = 4; i <= 9; i++) {
           const x = i * 5.6
-          addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i)
-          addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2)
+          jobs.push(addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i))
+          jobs.push(addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2))
         }
+        await Promise.all(jobs)
       }
     })
 
@@ -738,8 +741,8 @@ export class Game {
       cx: 32,
       cz: 14,
       radius: 12,
-      build: (group) => {
-        self.buildCrowdInto(group, 32, 14)
+      build: async (group) => {
+        await self.buildCrowdInto(group, 32, 14)
       }
     })
 
@@ -748,17 +751,19 @@ export class Game {
       cx: -22,
       cz: 14,
       radius: 12,
-      build: (group) => {
+      build: async (group) => {
+        const jobs: Promise<void>[] = []
         for (let i = -6; i <= -4; i++) {
           const x = i * 5.6
-          addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3, i + 10)
-          addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12)
+          jobs.push(addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3, i + 10))
+          jobs.push(addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12))
         }
+        await Promise.all(jobs)
       }
     })
   }
 
-  private buildCrowdInto(group: THREE.Group, cx: number, cz: number) {
+  private async buildCrowdInto(group: THREE.Group, cx: number, cz: number) {
     const plaza = new THREE.Mesh(
       new THREE.PlaneGeometry(22, 16),
       new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.88 })
@@ -768,27 +773,19 @@ export class Game {
     plaza.receiveShadow = true
     group.add(plaza)
 
-    // Buildings only NORTH of street (z < 6.4) and SOUTH (z > 21.9) — never in street band
+    // Backdrop buildings north of plaza (GLB)
+    const bJobs: Promise<void>[] = []
     for (let i = 0; i < 4; i++) {
-      const bx = cx - 8 + i * 5
-      const bh = 8 + (i % 2) * 2
-      const b = new THREE.Mesh(
-        new THREE.BoxGeometry(4.5, bh, 4),
-        new THREE.MeshStandardMaterial({ color: 0xb8a890, roughness: 0.78 })
-      )
-      b.position.set(bx, bh / 2, cz - 14)
-      group.add(b)
-      this.colliders.push({
-        minX: bx - 2.3, maxX: bx + 2.3, minZ: cz - 16.2, maxZ: cz - 12.0
-      })
+      const bx = cx - 8 + i * 5.2
+      bJobs.push(addDetailedBuilding(group, this.colliders, bx, cz - 14, 4.5, 4, 3, i + 7))
     }
+    await Promise.all(bJobs)
 
-    const bodyM = new THREE.MeshStandardMaterial({ color: 0x2a2a35, roughness: 0.8 })
-    const skinM = new THREE.MeshStandardMaterial({ color: 0xb09070, roughness: 0.7 })
     const rnd = mulberry32(1404)
     const samanX = this.samanPos.x
     const samanZ = this.samanPos.z
-    for (let i = 0; i < 14; i++) {
+    const people: Promise<THREE.Group | null>[] = []
+    for (let i = 0; i < 12; i++) {
       let px = 0
       let pz = 0
       for (let tries = 0; tries < 20; tries++) {
@@ -798,14 +795,9 @@ export class Game {
         const dz = pz - samanZ
         if (dx * dx + dz * dz >= 2.2 * 2.2) break
       }
-      const h = 1.55 + rnd() * 0.25
-      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, h * 0.45, 4, 6), bodyM)
-      body.position.set(px, h * 0.55, pz)
-      group.add(body)
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinM)
-      head.position.set(px, h * 0.95, pz)
-      group.add(head)
+      people.push(spawnCharacter(group, px, pz, rnd() * Math.PI * 2, i + 2, 1.7))
     }
+    await Promise.all(people)
   }
 
   private createWorldBounds() {
