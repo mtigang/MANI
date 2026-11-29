@@ -7,3 +7,9 @@ Commercial buildings: city-commercial/building-*.glb
 Characters: blocky-characters/character-*.glb
 Vehicles: car/police.glb, firetruck.glb, sedan.glb, suv.glb, taxi.glb
 License: CC0 – public domain, commercial OK
+
+TEXTURES (required for Kenney GLBs):
+vehicles/Textures/colormap.png
+outdoor/Textures/colormap.png
+characters/Textures/texture-*.png
+weapons/Textures/colormap.png
