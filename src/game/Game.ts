@@ -4,7 +4,7 @@ import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
 import { createRealisticTV } from './systems/Furniture'
-import { loadModel, placeModel, MODELS } from './systems/AssetLoader'
+import { loadModel, placeModel, MODELS, groundToFloor } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
@@ -88,7 +88,7 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.35
+    this.renderer.toneMappingExposure = 1.45
 
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0x12122a)
@@ -162,7 +162,7 @@ export class Game {
     this.state = 'playing'
     this.hud.show()
     this.input.setEnabled(true)
-    this.player.sitAt(-3.8, -3.7, Math.PI * 0.15)
+    this.player.sitAt(-3.6, -3.5, 0.35)
     this.player.setGroundY(0)
     this.showStandHint()
     story.startChapter()
@@ -364,21 +364,47 @@ export class Game {
   private async createRoom() {
     const roomSize = 12
     const half = roomSize / 2
+    const texLoader = new THREE.TextureLoader()
+    const base = import.meta.env.BASE_URL || '/'
 
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x8b6b48, roughness: 0.68, metalness: 0.04 })
+    const loadTex = (name: string, repeat: number) => {
+      const t = texLoader.load(`${base}assets/textures/${name}`)
+      t.colorSpace = THREE.SRGBColorSpace
+      t.wrapS = t.wrapT = THREE.RepeatWrapping
+      t.repeat.set(repeat, repeat)
+      t.anisotropy = 4
+      return t
+    }
+
+    const floorMap = loadTex('wood_floor.jpg', 4)
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorMap, color: 0xffffff, roughness: 0.55, metalness: 0.02
+    })
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomSize, roomSize), floorMat)
     floor.rotation.x = -Math.PI / 2
     floor.position.set(0, 0.01, 0)
     floor.receiveShadow = true
     this.scene.add(floor)
 
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf5eee4, roughness: 0.9 })
+    // Soft area rug under living sofas
+    const rugMat = new THREE.MeshStandardMaterial({ color: 0x6b3a3a, roughness: 0.95 })
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 4.2), rugMat)
+    rug.rotation.x = -Math.PI / 2
+    rug.position.set(0, 0.03, 0.2)
+    rug.receiveShadow = true
+    this.scene.add(rug)
+
+    const ceilMap = loadTex('ceiling.jpg', 2)
+    const ceilMat = new THREE.MeshStandardMaterial({ map: ceilMap, color: 0xf8f4ee, roughness: 0.92 })
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(roomSize + 0.2, roomSize + 0.2), ceilMat)
     ceiling.rotation.x = Math.PI / 2
     ceiling.position.y = 4.2
     this.scene.add(ceiling)
 
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: 0.88 })
+    const wallMap = loadTex('wall_plaster.jpg', 2)
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: wallMap, color: 0xf2ebe0, roughness: 0.82, metalness: 0.0
+    })
     const wallH = 4.2
     const wallT = 0.22
 
@@ -395,86 +421,122 @@ export class Game {
     this.addBox(0.75, 1.25, half - 0.05, 0.18, 2.5, 0.22, frameMat)
     this.addBox(0, 2.55, half - 0.05, 1.7, 0.18, 0.22, frameMat)
 
-    // Living: real GLB sofas facing center table (CC BY vinish.dev)
+    // Warm ambient fill so walls are not flat gray
+    const ambient = new THREE.AmbientLight(0xfff0e0, 0.35)
+    this.scene.add(ambient)
+    const fill1 = new THREE.PointLight(0xffe8c8, 1.4, 14, 1.4)
+    fill1.position.set(-3, 2.4, -2)
+    this.scene.add(fill1)
+    const fill2 = new THREE.PointLight(0xe8f0ff, 0.9, 12, 1.5)
+    fill2.position.set(3.5, 2.2, 2)
+    this.scene.add(fill2)
+
     await this.placeFurniture()
 
-    // Nightstand + phone for story
-    const ns = new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: 0.55 })
-    this.addBox(-4.2, 0.3, -2.4, 0.45, 0.5, 0.4, ns)
+    // Nightstand near bed for phone
+    const ns = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.5 })
+    this.addBox(-4.9, 0.28, -2.6, 0.5, 0.55, 0.4, ns)
+    this.addCollider(-4.9, -2.6, 0.3, 0.25)
     const phone = new THREE.Mesh(
       new THREE.BoxGeometry(0.12, 0.02, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x111114, emissive: 0x2244aa, emissiveIntensity: 0.4 })
+      new THREE.MeshStandardMaterial({ color: 0x111114, emissive: 0x2244aa, emissiveIntensity: 0.55 })
     )
-    phone.position.set(-4.2, 0.58, -2.4)
+    phone.position.set(-4.9, 0.58, -2.6)
     this.scene.add(phone)
-    this.phonePos.set(-4.2, 0.58, -2.4)
+    this.phonePos.set(-4.9, 0.58, -2.6)
 
-    // TV still procedural (no free TV GLB with custom news texture found)
     createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
     this.addCollider(5.7, -2.5, 0.35, 1.0)
 
-    // Window
+    // Window with evening light
     const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x88aacc, roughness: 0.25, emissive: 0x445566, emissiveIntensity: 0.25,
-      transparent: true, opacity: 0.5, depthWrite: false
+      color: 0x88aacc, roughness: 0.2, emissive: 0x334466, emissiveIntensity: 0.35,
+      transparent: true, opacity: 0.55, metalness: 0.1
     })
-    this.addBox(-half + 0.08, 1.9, -1.2, 0.06, 1.5, 2.4, glassMat)
+    this.addBox(5.85, 2.2, 0, 0.08, 1.8, 2.4, glassMat)
+    const winLight = new THREE.PointLight(0x8899bb, 0.7, 10, 1.6)
+    winLight.position.set(4.5, 2.2, 0)
+    this.scene.add(winLight)
 
-    // Ceiling lamp – one strong light only (perf)
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xd8d0b0, metalness: 0.65, roughness: 0.3 })
-    this.addBox(0, 3.95, 0, 0.08, 0.25, 0.08, chrome)
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 12, 12),
-      new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffe8b0, emissiveIntensity: 1.6, roughness: 0.3 })
+    this.createFlag()
+    this.createDoor()
+    this.createCorridorAndStairs()
+
+    // Ceiling fixture
+    const fixture = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.4, 0.12, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf5f0e6, emissive: 0xfff5e0, emissiveIntensity: 0.5, roughness: 0.4 })
     )
-    bulb.position.set(0, 3.6, 0)
+    fixture.position.set(0, 4.05, 0)
+    this.scene.add(fixture)
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfff8e8, emissive: 0xffe8b0, emissiveIntensity: 1.2 })
+    )
+    bulb.position.set(0, 3.85, 0)
     this.scene.add(bulb)
-    const mainLight = new THREE.PointLight(0xfff2dc, 3.2, 20, 1.15)
-    mainLight.position.set(0, 3.45, 0)
+    const mainLight = new THREE.PointLight(0xfff2dc, 4.0, 22, 1.1)
+    mainLight.position.set(0, 3.5, 0)
     mainLight.castShadow = this.device !== 'mobile'
     this.scene.add(mainLight)
   }
 
-
-
-
   private async placeFurniture() {
-    const load = async (key: keyof typeof MODELS, x: number, z: number, rotY = 0, scale = 1) => {
+    const load = async (
+      key: keyof typeof MODELS,
+      x: number,
+      z: number,
+      rotY = 0,
+      targetH?: number
+    ) => {
       try {
         const m = await loadModel(MODELS[key])
-        placeModel(this.scene, m, x, z, rotY, scale)
+        m.rotation.y = rotY
+        m.position.set(x, 0, z)
+        groundToFloor(m, targetH)
+        this.scene.add(m)
         return m
       } catch (e) {
         console.warn('Failed to load', key, e)
         return null
       }
     }
-    await load('sofa', 0, 2.4, Math.PI, 1)
-    this.addCollider(0, 2.4, 1.2, 0.55)
-    await load('sofa', 0, -2.0, 0, 1)
-    this.addCollider(0, -2.0, 1.2, 0.55)
-    await load('sofa', 2.4, 0.2, -Math.PI / 2, 1)
-    this.addCollider(2.4, 0.2, 0.55, 1.2)
-    await load('sofa', -2.4, 0.2, Math.PI / 2, 1)
-    this.addCollider(-2.4, 0.2, 0.55, 1.2)
-    await load('coffeeTable', 0, 0.2, 0, 1)
-    this.addCollider(0, 0.2, 0.7, 0.45)
-    await load('bed', -3.6, -3.6, Math.PI / 2, 1)
-    this.addCollider(-3.6, -3.6, 1.2, 1.0)
-    await load('wardrobe', -5.2, -1.0, Math.PI / 2, 1)
-    this.addCollider(-5.2, -1.0, 0.45, 0.7)
-    await load('chair', -4.0, 3.1, Math.PI, 1)
-    this.addCollider(-4.0, 3.1, 0.35, 0.35)
-    await load('floorLamp', 3.5, 2.5, 0, 1)
-    await load('sink', -3.2, 4.5, Math.PI, 1)
-    this.addCollider(-3.2, 4.5, 0.9, 0.45)
-    await load('cooker', -4.5, 4.5, Math.PI, 1)
-    this.addCollider(-4.5, 4.5, 0.5, 0.45)
-    await load('baseCabinet', -5.5, 4.5, Math.PI, 1)
-    this.addCollider(-5.5, 4.5, 0.5, 0.4)
-    await load('wallCabinet', -4.0, 4.35, Math.PI, 1)
-    await load('fridge', -2.0, 4.2, Math.PI / 2, 1)
-    this.addCollider(-2.0, 4.2, 0.45, 0.45)
+    // Living room – sofas face center table
+    await load('sofa', 0, 2.5, Math.PI, 1.05)
+    this.addCollider(0, 2.5, 1.3, 0.6)
+    await load('sofa', 0, -1.8, 0, 1.05)
+    this.addCollider(0, -1.8, 1.3, 0.6)
+    await load('sofa', 2.5, 0.3, -Math.PI / 2, 1.05)
+    this.addCollider(2.5, 0.3, 0.6, 1.3)
+    await load('sofa', -2.5, 0.3, Math.PI / 2, 1.05)
+    this.addCollider(-2.5, 0.3, 0.6, 1.3)
+    await load('coffeeTable', 0, 0.3, 0, 0.45)
+    this.addCollider(0, 0.3, 0.75, 0.5)
+    // Bedroom corner
+    await load('bed', -3.5, -3.8, Math.PI / 2, 0.85)
+    this.addCollider(-3.5, -3.8, 1.3, 1.1)
+    await load('wardrobe', -5.3, -0.5, Math.PI / 2, 2.2)
+    this.addCollider(-5.3, -0.5, 0.5, 0.8)
+    await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
+    this.addCollider(4.2, 1.5, 0.35, 0.35)
+    await load('floorLamp', 4.0, 3.0, 0, 1.7)
+    // Kitchen strip
+    await load('sink', -3.2, 4.6, Math.PI, 1.0)
+    this.addCollider(-3.2, 4.6, 0.9, 0.45)
+    await load('cooker', -4.5, 4.6, Math.PI, 1.0)
+    this.addCollider(-4.5, 4.6, 0.5, 0.45)
+    await load('baseCabinet', -5.5, 4.6, Math.PI, 1.0)
+    this.addCollider(-5.5, 4.6, 0.5, 0.4)
+    try {
+      const wc = await loadModel(MODELS.wallCabinet)
+      wc.rotation.y = Math.PI
+      wc.position.set(-4.0, 0, 4.5)
+      groundToFloor(wc, 0.55)
+      wc.position.y = 1.45
+      this.scene.add(wc)
+    } catch (e) { console.warn('wallCabinet', e) }
+    await load('fridge', -1.8, 4.4, Math.PI / 2, 1.9)
+    this.addCollider(-1.8, 4.4, 0.5, 0.5)
   }
 
   private createCorridorAndStairs() {

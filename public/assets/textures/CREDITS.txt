@@ -1,0 +1,29 @@
+Furniture GLB models by vinish.dev
+License: Creative Commons Attribution 4.0 (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Source: https://vinish.dev/free-3d-models/furniture
+         https://vinish.dev/free-3d-models/kitchen
+
+Models used:
+- Three-Seat Sofa (sofa.glb)
+- Double Bed (double-bed.glb)
+- Coffee Table (coffee-table.glb)
+- Wardrobe (wardrobe.glb)
+- Floor Lamp (floor-lamp.glb)
+- Dining Chair (dining-chair.glb)
+- Fridge Freezer (fridge-freezer.glb)
+- Sink Unit (sink-unit.glb)
+- Range Cooker (range-cooker.glb)
+- Base Cabinet (base-cabinet.glb)
+- Wall Cabinet (wall-cabinet.glb)
+
+Kenney Car Kit vehicles (CC0 1.0)
+Source: https://kenney.nl/assets/car-kit
+Files: vehicles/police.glb, vehicles/firetruck.glb
+
+Poly Haven textures (CC0):
+- wood_floor_deck → assets/textures/wood_floor.jpg
+- plastered_wall → assets/textures/wall_plaster.jpg  
+- concrete_floor_painted → assets/textures/ceiling.jpg
+Source: https://polyhaven.com
