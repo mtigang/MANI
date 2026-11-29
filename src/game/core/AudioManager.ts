@@ -187,4 +187,67 @@ export class AudioManager {
   }
 }
 
+
+  private sirenOsc: OscillatorNode[] = []
+  private sirenGain: GainNode | null = null
+  private sirenPanner: PannerNode | null = null
+  private sirenInterval: number | null = null
+
+  async playSiren(getPos: () => { x: number; y: number; z: number }) {
+    await this.resume()
+    if (!this.ctx || !this.sfxGain) return
+    this.stopSiren()
+    const panner = this.ctx.createPanner()
+    panner.panningModel = 'HRTF'
+    panner.distanceModel = 'inverse'
+    panner.refDistance = 4
+    panner.maxDistance = 60
+    panner.rolloffFactor = 1.2
+    const g = this.ctx.createGain()
+    g.gain.value = 0.12
+    const o1 = this.ctx.createOscillator()
+    o1.type = 'sawtooth'
+    o1.frequency.value = 680
+    const o2 = this.ctx.createOscillator()
+    o2.type = 'square'
+    o2.frequency.value = 920
+    o1.connect(g)
+    o2.connect(g)
+    g.connect(panner)
+    panner.connect(this.sfxGain)
+    o1.start()
+    o2.start()
+    this.sirenOsc = [o1, o2]
+    this.sirenGain = g
+    this.sirenPanner = panner
+    let up = true
+    this.sirenInterval = window.setInterval(() => {
+      if (!this.ctx) return
+      const f = up ? 980 : 620
+      up = !up
+      try {
+        o1.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.08)
+        o2.frequency.setTargetAtTime(f * 1.3, this.ctx.currentTime, 0.08)
+      } catch { /* ignore */ }
+      const pos = getPos()
+      if (pos && this.sirenPanner) {
+        this.sirenPanner.positionX.value = pos.x
+        this.sirenPanner.positionY.value = pos.y + 1.5
+        this.sirenPanner.positionZ.value = pos.z
+      }
+    }, 350) as unknown as number
+  }
+
+  stopSiren() {
+    if (this.sirenInterval != null) {
+      clearInterval(this.sirenInterval)
+      this.sirenInterval = null
+    }
+    this.sirenOsc.forEach(o => { try { o.stop() } catch { /* */ } })
+    this.sirenOsc = []
+    this.sirenGain = null
+    this.sirenPanner = null
+  }
+
+
 export const audio = new AudioManager()

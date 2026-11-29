@@ -9,6 +9,7 @@ import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
+import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { settings } from './core/Settings'
@@ -73,6 +74,7 @@ export class Game {
   private samanSmsShown = false
   private ending: { t: number; phase: number } | null = null
   private endingFadeEl: HTMLDivElement | null = null
+  private vehicleManager = new VehicleManager()
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -1088,6 +1090,8 @@ export class Game {
       // Police line AI
       void this.streamer?.update(this.player.position)
       this.saman?.update(this.player.position)
+      void this.vehicleManager.trySpawn(this.player.position.z, this.scene)
+      this.vehicleManager.update(dt, this.scene)
       if (this.policeLine) {
         const failed = this.policeLine.update(
           t,

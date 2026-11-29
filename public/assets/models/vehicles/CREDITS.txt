@@ -1,0 +1,5 @@
+Kenney Car Kit (CC0)
+Source: https://kenney.nl/assets/car-kit
+Also mirrored: https://github.com/shorepine/kenney/tree/main/3d/car
+Models: police.glb, firetruck.glb
+License: CC0 1.0 – public domain, commercial use OK, attribution optional
