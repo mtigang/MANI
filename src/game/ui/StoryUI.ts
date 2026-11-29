@@ -8,9 +8,11 @@ export class StoryUI {
   private subtitleEl: HTMLDivElement
   private endEl: HTMLDivElement
   private onPhoneAck: () => void
+  private onMainMenu: () => void
 
-  constructor(container: HTMLElement, onPhoneAck: () => void) {
+  constructor(container: HTMLElement, onPhoneAck: () => void, onMainMenu: () => void = () => {}) {
     this.onPhoneAck = onPhoneAck
+    this.onMainMenu = onMainMenu
     this.root = document.createElement('div')
     this.root.id = 'story-ui'
     this.root.innerHTML = `
@@ -33,7 +35,10 @@ export class StoryUI {
       <div class="subtitle-line hidden" id="subtitle-line"></div>
       <div class="chapter-end hidden" id="chapter-end">
         <div class="chapter-end-inner">
-          <p class="chapter-end-label">پایان فصل اول</p>
+          <p class="chapter-end-brand">MANI</p>
+          <p class="chapter-end-date">پنج‌شنبه ۱۸ دی ۱۴۰۴</p>
+          <p class="chapter-end-label">فصل اول تمام شد</p>
+          <button type="button" class="chapter-end-menu" id="chapter-end-menu">منوی اصلی</button>
         </div>
       </div>
     `
@@ -49,6 +54,10 @@ export class StoryUI {
     })
 
     story.onChange((_s, obj) => this.refreshObjective(obj))
+    this.root.querySelector('#chapter-end-menu')?.addEventListener('click', () => {
+      this.endEl.classList.add('hidden')
+      this.onMainMenu()
+    })
   }
 
   showPhone() {

@@ -1,4 +1,4 @@
-import { settings, GameSettings, GraphicsQuality } from '../core/Settings'
+import { settings, GraphicsQuality } from '../core/Settings'
 
 export class SettingsPanel {
   private root: HTMLDivElement

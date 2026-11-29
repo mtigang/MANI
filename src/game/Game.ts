@@ -8,6 +8,8 @@ import { loadModel, placeModel, MODELS } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
+import { SamanNPC, mulberry32 } from './systems/SamanNPC'
+import { SAMAN_ENDING_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { settings } from './core/Settings'
 import { detectDevice } from './core/Device'
@@ -67,6 +69,10 @@ export class Game {
   private samanPos = new THREE.Vector3(32, 0, 14)
   private endingPlayed = false
   private camShake = 0
+  private saman: SamanNPC | null = null
+  private samanSmsShown = false
+  private ending: { t: number; phase: number } | null = null
+  private endingFadeEl: HTMLDivElement | null = null
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -116,7 +122,7 @@ export class Game {
     this.hud = new InGameHUD(this.uiRoot, () => this.togglePause())
     this.orientation = new OrientationGate(this.uiRoot)
     this.introVideo = new IntroVideo(this.uiRoot, () => this.afterIntroVideo(), () => { this.renderingPaused = true })
-    this.storyUI = new StoryUI(this.uiRoot, () => this.onPhoneClosed())
+    this.storyUI = new StoryUI(this.uiRoot, () => this.onPhoneClosed(), () => this.goToMenu())
   }
 
   private goToMenu() {
@@ -187,6 +193,14 @@ export class Game {
     this.settingsPanel.hide()
     this.intro.hide()
     this.hidePauseOverlay()
+    if (s.checkpoint === 'chapter1_end') {
+      this.state = 'playing'
+      this.chapterLocked = true
+      this.endingPlayed = true
+      this.input.setEnabled(false)
+      this.storyUI.showChapterEnd()
+      return
+    }
     this.renderingPaused = false
     this.state = 'playing'
     this.hud.show()
@@ -200,7 +214,6 @@ export class Game {
     this.leftHouseSaved = s.completed.leftHouse
     this.streetSaved = s.completed.reachedStreet
     if (s.completed.leftHouse) {
-      // Door should be open if already left
       if (!this.door.isOpened) this.door.toggle()
     }
   }
@@ -332,6 +345,15 @@ export class Game {
 
     this.player.position.set(0, 1.6, 1.2)
     await this.streamer!.warm(this.player.position)
+    this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
+    this.saman.addTo(this.scene)
+    this.colliders.push({
+      minX: this.samanPos.x - 0.4, maxX: this.samanPos.x + 0.4,
+      minZ: this.samanPos.z - 0.4, maxZ: this.samanPos.z + 0.4
+    })
+    if (import.meta.env.DEV) {
+      ;(window as unknown as { __reach?: () => unknown }).__reach = () => this.devReachability()
+    }
     this.input.setEnabled(false)
   }
 
@@ -682,31 +704,43 @@ export class Game {
     plaza.receiveShadow = true
     group.add(plaza)
 
+    // Buildings only NORTH of street (z < 6.4) and SOUTH (z > 21.9) — never in street band
+    for (let i = 0; i < 4; i++) {
+      const bx = cx - 8 + i * 5
+      const bh = 8 + (i % 2) * 2
+      const b = new THREE.Mesh(
+        new THREE.BoxGeometry(4.5, bh, 4),
+        new THREE.MeshStandardMaterial({ color: 0xb8a890, roughness: 0.78 })
+      )
+      b.position.set(bx, bh / 2, cz - 14)
+      group.add(b)
+      this.colliders.push({
+        minX: bx - 2.3, maxX: bx + 2.3, minZ: cz - 16.2, maxZ: cz - 12.0
+      })
+    }
+
     const bodyM = new THREE.MeshStandardMaterial({ color: 0x2a2a35, roughness: 0.8 })
     const skinM = new THREE.MeshStandardMaterial({ color: 0xb09070, roughness: 0.7 })
+    const rnd = mulberry32(1404)
+    const samanX = this.samanPos.x
+    const samanZ = this.samanPos.z
     for (let i = 0; i < 14; i++) {
-      const px = cx + (Math.random() - 0.5) * 14
-      const pz = cz + (Math.random() - 0.5) * 10
-      const h = 1.55 + Math.random() * 0.25
+      let px = 0
+      let pz = 0
+      for (let tries = 0; tries < 20; tries++) {
+        px = cx + (rnd() - 0.5) * 14
+        pz = cz + (rnd() - 0.5) * 10
+        const dx = px - samanX
+        const dz = pz - samanZ
+        if (dx * dx + dz * dz >= 2.2 * 2.2) break
+      }
+      const h = 1.55 + rnd() * 0.25
       const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, h * 0.45, 4, 6), bodyM)
       body.position.set(px, h * 0.55, pz)
       group.add(body)
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skinM)
       head.position.set(px, h * 0.95, pz)
       group.add(head)
-    }
-    for (let i = 0; i < 4; i++) {
-      const bx = cx - 8 + i * 5
-      const bh = 8 + (i % 2) * 2
-      const b = new THREE.Mesh(
-        new THREE.BoxGeometry(4.5, bh, 5),
-        new THREE.MeshStandardMaterial({ color: 0xb8a890, roughness: 0.78 })
-      )
-      b.position.set(bx, bh / 2, cz - 12)
-      group.add(b)
-      this.colliders.push({
-        minX: bx - 2.3, maxX: bx + 2.3, minZ: cz - 14.5, maxZ: cz - 9.5
-      })
     }
   }
 
@@ -817,6 +851,115 @@ export class Game {
     fadeIn()
   }
 
+
+  private playEnding() {
+    if (this.endingPlayed && this.ending) return
+    this.endingPlayed = true
+    this.chapterLocked = true
+    this.input.setEnabled(false)
+    this.hideInteractHint()
+    story.onMeetSaman()
+    saveSystem.save({
+      checkpoint: 'chapter1_end',
+      position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z },
+      yaw: this.player.yaw,
+      completed: { introSeen: true, leftHouse: true, reachedStreet: true }
+    })
+    this.ending = { t: 0, phase: 0 }
+    if (!this.endingFadeEl) {
+      this.endingFadeEl = document.createElement('div')
+      this.endingFadeEl.className = 'ending-fade'
+      this.uiRoot.appendChild(this.endingFadeEl)
+    }
+  }
+
+  private updateEnding(dt: number) {
+    if (!this.ending) return
+    this.ending.t += dt
+    const t = this.ending.t
+    const target = this.samanPos
+
+    // 0–1.5s: rotate camera toward Saman
+    if (t < 1.5) {
+      const dx = target.x - this.player.position.x
+      const dz = target.z - this.player.position.z
+      const wantYaw = Math.atan2(dx, dz)
+      this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, wantYaw, Math.min(1, dt * 2.2))
+      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, -0.08, dt * 1.5)
+      this.player.applyToCamera(this.camera)
+    }
+
+    // 1.5–6s: subtitles
+    if (t >= 1.5 && this.ending.phase < 1) {
+      this.ending.phase = 1
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 2000)
+    }
+    if (t >= 3.2 && this.ending.phase < 2) {
+      this.ending.phase = 2
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 2200)
+    }
+    if (t >= 5.0 && this.ending.phase < 3) {
+      this.ending.phase = 3
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 1800)
+    }
+
+    // 6–8s: fade to black via CSS
+    if (t >= 6.0 && this.ending.phase < 4) {
+      this.ending.phase = 4
+      this.endingFadeEl?.classList.add('active')
+    }
+    if (t >= 7.8 && this.ending.phase < 5) {
+      this.ending.phase = 5
+      story.endChapter()
+      this.storyUI.showChapterEnd()
+      this.ending = null
+    }
+  }
+
+  /** DEV-only path check from house exit toward Saman */
+  private devReachability() {
+    const step = 0.25
+    const r = this.playerRadius
+    const start = { x: 0, z: 9.5 }
+    const goal = { x: this.samanPos.x, z: this.samanPos.z }
+    const key = (x: number, z: number) => `${Math.round(x / step)},${Math.round(z / step)}`
+    const blocked = (x: number, z: number) => {
+      for (const c of this.colliders) {
+        if (x + r > c.minX && x - r < c.maxX && z + r > c.minZ && z - r < c.maxZ) return true
+      }
+      return false
+    }
+    const q: Array<{ x: number; z: number; d: number }> = [{ ...start, d: 0 }]
+    const seen = new Set<string>([key(start.x, start.z)])
+    let reached = false
+    let minWidth = 99
+    while (q.length) {
+      const cur = q.shift()!
+      const dx = cur.x - goal.x
+      const dz = cur.z - goal.z
+      if (dx * dx + dz * dz < 2.6 * 2.6) { reached = true; break }
+      for (const [ox, oz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
+        const nx = cur.x + ox
+        const nz = cur.z + oz
+        const k = key(nx, nz)
+        if (seen.has(k)) continue
+        seen.add(k)
+        if (blocked(nx, nz)) continue
+        // rough free width sample
+        let w = 0
+        for (let s = step; s < 4; s += step) {
+          if (blocked(nx + s, nz) || blocked(nx - s, nz)) break
+          w = s * 2
+        }
+        if (w > 0) minWidth = Math.min(minWidth, w)
+        q.push({ x: nx, z: nz, d: cur.d + step })
+      }
+    }
+    const result = { reached, minWidth: minWidth === 99 ? 0 : minWidth, samples: seen.size }
+    console.log('[__reach]', result)
+    return result
+  }
+
   private getFootSurface(): FootSurface {
     const { x, z } = this.player.position
     if (z < 6.5 && Math.abs(x) < 6.5) return 'ceramic'
@@ -860,6 +1003,7 @@ export class Game {
     requestAnimationFrame(this.animate)
     if (this.renderingPaused) return
     const dt = Math.min(this.clock.getDelta(), 0.05)
+    if (this.ending) this.updateEnding(dt)
     const t = this.clock.elapsedTime
 
     // Siren animation
@@ -904,8 +1048,9 @@ export class Game {
         if (doorBox) resolveAABB(this.player.position, this.playerRadius, [doorBox])
         this.door.update(dt)
 
-        // Phone interact if not seen
+        // Interactions: phone / door / Saman
         const pd = this.player.position.distanceTo(this.phonePos)
+        const sd = this.saman ? this.player.position.distanceTo(this.saman.position) : 999
         if (!story.flags.phoneSeen && pd < 1.8) {
           this.showInteractHint('E  ·  دیدن پیام')
           if (this.input.consumeInteract()) this.storyUI.showPhone()
@@ -913,6 +1058,9 @@ export class Game {
           const label = this.door.isOpened ? 'E  ·  بستن در' : 'E  ·  باز کردن در'
           this.showInteractHint(label)
           if (this.input.consumeInteract()) { this.door.toggle(); audio.playDoor() }
+        } else if (this.saman && !this.endingPlayed && sd < 2.6) {
+          this.showInteractHint('E  ·  صحبت با سامان')
+          if (this.input.consumeInteract()) this.playEnding()
         } else {
           this.hideInteractHint()
         }
@@ -932,19 +1080,14 @@ export class Game {
       if (story.flags.samanMsgShown && story.stage === 'go_right') {
         // one-shot subtitle via stage flag reuse – handled once
       }
-      if (px > 10 && story.flags.samanMsgShown && !(this as any)._samanSmsShown) {
-        ;(this as any)._samanSmsShown = true
+      if (px > 10 && story.flags.samanMsgShown && !this.samanSmsShown) {
+        this.samanSmsShown = true
         this.storyUI.showSubtitle('سامان: من نزدیک کلانتری‌ام. رسیدی بهم خبر بده.', 4500)
-      }
-
-      // Meet Saman
-      if (!this.endingPlayed && px > 28 && Math.abs(pz - 14) < 6) {
-        this.endingPlayed = true
-        this.playEnding()
       }
 
       // Police line AI
       void this.streamer?.update(this.player.position)
+      this.saman?.update(this.player.position)
       if (this.policeLine) {
         const failed = this.policeLine.update(
           t,
