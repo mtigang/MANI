@@ -187,7 +187,6 @@ export class AudioManager {
   }
 
   private sirenOsc: OscillatorNode[] = []
-  private sirenGain: GainNode | null = null
   private sirenPanner: PannerNode | null = null
   private sirenInterval: number | null = null
 
@@ -216,7 +215,6 @@ export class AudioManager {
     o1.start()
     o2.start()
     this.sirenOsc = [o1, o2]
-    this.sirenGain = g
     this.sirenPanner = panner
     let up = true
     this.sirenInterval = window.setInterval(() => {
@@ -243,7 +241,6 @@ export class AudioManager {
     }
     this.sirenOsc.forEach(o => { try { o.stop() } catch { /* */ } })
     this.sirenOsc = []
-    this.sirenGain = null
     this.sirenPanner = null
   }
 }

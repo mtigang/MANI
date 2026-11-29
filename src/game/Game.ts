@@ -76,7 +76,7 @@ export class Game {
   private endingFadeEl: HTMLDivElement | null = null
   private vehicleManager = new VehicleManager()
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
