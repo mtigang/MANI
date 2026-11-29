@@ -185,8 +185,6 @@ export class AudioManager {
     o.start(t)
     o.stop(t + dur + 0.02)
   }
-}
-
 
   private sirenOsc: OscillatorNode[] = []
   private sirenGain: GainNode | null = null
@@ -248,6 +246,6 @@ export class AudioManager {
     this.sirenGain = null
     this.sirenPanner = null
   }
-
+}
 
 export const audio = new AudioManager()
