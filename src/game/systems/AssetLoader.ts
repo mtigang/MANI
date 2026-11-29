@@ -74,3 +74,16 @@ export function normalizeVehicle(group: THREE.Group, targetLength: number) {
   box.setFromObject(group)
   group.position.y -= box.min.y
 }
+
+/** Place model so its bottom sits on y=0, with optional target height */
+export function groundToFloor(model: THREE.Group, targetHeight?: number) {
+  const box = new THREE.Box3().setFromObject(model)
+  const size = new THREE.Vector3()
+  box.getSize(size)
+  if (targetHeight && size.y > 0.01) {
+    const s = targetHeight / size.y
+    model.scale.multiplyScalar(s)
+    box.setFromObject(model)
+  }
+  model.position.y -= box.min.y
+}
