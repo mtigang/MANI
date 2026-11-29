@@ -1,8 +1,8 @@
-/** Editable Chapter 1 ending dialogue – owner may replace later */
+/** Chapter 1 ending – meeting Saman near the gathering */
 export const SAMAN_ENDING_LINES = [
-  'سامان: رسیدی...',
-  'سامان: خوب شد اومدی. اینجا دیگه امن نیست.',
-  'مانی: ... حالا چی؟'
+  'سامان: مانی؟ خدا رو شکر رسیدی… نگران بودم پلیسا راهتو ببندن.',
+  'سامان: پیاممو دیدی دیگه. گفتم ساعت هشت این‌جا باشیم؛ اوضاع داره شلوغ می‌شه.',
+  'مانی: آره… از خونه‌ام اومدم. الان چی‌کار کنیم؟'
 ] as const
 
 export const CHAPTER_END_TITLE = 'فصل اول تمام شد'
