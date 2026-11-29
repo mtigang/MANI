@@ -55,5 +55,22 @@ export const MODELS = {
   sink: 'assets/models/sink-unit.glb',
   cooker: 'assets/models/range-cooker.glb',
   baseCabinet: 'assets/models/base-cabinet.glb',
-  wallCabinet: 'assets/models/wall-cabinet.glb'
+  wallCabinet: 'assets/models/wall-cabinet.glb',
+  policeCar: 'assets/models/vehicles/police.glb',
+  fireTruck: 'assets/models/vehicles/firetruck.glb'
 } as const
+
+
+export function normalizeVehicle(group: THREE.Group, targetLength: number) {
+  const box = new THREE.Box3().setFromObject(group)
+  const size = new THREE.Vector3()
+  box.getSize(size)
+  const longest = Math.max(size.x, size.z)
+  if (longest > 0.001) {
+    const s = targetLength / longest
+    group.scale.multiplyScalar(s)
+  }
+  // Recompute and put wheels on ground (y=0)
+  box.setFromObject(group)
+  group.position.y -= box.min.y
+}

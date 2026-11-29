@@ -17,3 +17,7 @@ Models used:
 - Range Cooker (range-cooker.glb)
 - Base Cabinet (base-cabinet.glb)
 - Wall Cabinet (wall-cabinet.glb)
+
+Kenney Car Kit vehicles (CC0 1.0)
+Source: https://kenney.nl/assets/car-kit
+Files: vehicles/police.glb, vehicles/firetruck.glb

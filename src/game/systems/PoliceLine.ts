@@ -15,7 +15,7 @@ export class PoliceLine {
   constructor(
     private scene: THREE.Scene,
     private lineX: number,
-    private streetZ: number
+    _streetZ: number
   ) {}
 
   build(sharedColliders: AABB[]) {
