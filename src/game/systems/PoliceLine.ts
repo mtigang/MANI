@@ -37,33 +37,47 @@ export class PoliceLine {
       o.rotation.y = Math.PI / 2
       o.scale.setScalar(scale)
 
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.34), uniform)
+      // Rounded uniform silhouette with a protective vest and helmet.
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.25, 0.48, 5, 10), uniform)
       torso.position.y = 1.08
       torso.castShadow = true
       o.add(torso)
-      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.42, 0.36), dark)
-      vest.position.set(0, 1.12, 0.015)
+      const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.265, 0.34, 4, 10), dark)
+      vest.position.set(0, 1.12, 0.035)
       o.add(vest)
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), skin)
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.075, 0.29), dark)
+      belt.position.set(0, 0.82, 0.01)
+      o.add(belt)
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 14), skin)
       head.position.y = 1.62
       o.add(head)
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), helmet)
-      cap.position.y = 1.72
-      o.add(cap)
-      const badgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.15, 0.025), badge)
-      badgeMesh.position.set(0.17, 1.2, 0.19)
+      const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmet)
+      helmetShell.position.y = 1.72
+      o.add(helmetShell)
+      const helmetRim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.045, 16), helmet)
+      helmetRim.position.y = 1.68
+      o.add(helmetRim)
+      const badgeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.025), badge)
+      badgeMesh.position.set(0.16, 1.19, 0.245)
       o.add(badgeMesh)
+      const rankPatch = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.025), badge)
+      rankPatch.position.set(-0.31, 1.37, 0.04)
+      o.add(rankPatch)
 
       for (const side of [-1, 1]) {
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.62, 0.18), uniform)
-        arm.position.set(side * 0.38, 1.1, 0.015)
-        arm.rotation.z = side * -0.08
+        const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.43, 4, 8), uniform)
+        arm.position.set(side * 0.34, 1.1, 0.015)
+        arm.rotation.z = side * -0.12
         o.add(arm)
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.68, 0.24), dark)
-        leg.position.set(side * 0.16, 0.37, 0)
+        const glove = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), dark)
+        glove.position.set(side * 0.38, 0.78, 0.03)
+        o.add(glove)
+        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 4, 8), dark)
+        leg.position.set(side * 0.14, 0.42, 0)
         o.add(leg)
-        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.13, 0.36), dark)
-        boot.position.set(side * 0.16, 0.08, 0.05)
+        const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 3, 8), dark)
+        boot.position.set(side * 0.14, 0.12, 0.07)
+        boot.rotation.x = Math.PI / 2
         o.add(boot)
       }
       this.scene.add(o)
@@ -89,16 +103,16 @@ export class PoliceLine {
     }
 
     // Continuous physical barrier closes the street without invisible walls.
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 12.2), barrierMat)
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 18.2), barrierMat)
     base.position.set(this.lineX + 0.62, 0.34, this.streetZ)
     base.castShadow = true
     this.scene.add(base)
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 14; i++) {
       const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.72), i % 2 ? red : barrierMat)
-      stripe.position.set(this.lineX + 0.62, 0.58, this.streetZ - 5.4 + i * 1.2)
+      stripe.position.set(this.lineX + 0.62, 0.58, this.streetZ - 8.4 + i * 1.25)
       this.scene.add(stripe)
     }
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 12.8), dark)
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.12, 18.8), dark)
     foot.position.set(this.lineX + 0.62, 0.06, this.streetZ)
     this.scene.add(foot)
 
@@ -121,8 +135,8 @@ export class PoliceLine {
     sharedColliders.push({
       minX: this.lineX - 0.8,
       maxX: this.lineX + 0.9,
-      minZ: 7.5,
-      maxZ: 20.5
+      minZ: 5.0,
+      maxZ: 23.0
     })
     this.ready = true
   }
@@ -156,6 +170,12 @@ export class PoliceLine {
         audio.playPoliceWarn()
       }
       this.nearTime += dt
+      if (this.nearTime > 0.55) {
+        // Officers advance as a group for a short cinematic pressure beat.
+        this.officers.forEach((officer) => {
+          officer.position.x = Math.min(officer.position.x + dt * 0.48, this.lineX + 1.6)
+        })
+      }
       if (this.nearTime > 2.2) {
         this.failed = true
         onClear()

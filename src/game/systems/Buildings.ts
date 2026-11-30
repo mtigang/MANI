@@ -32,10 +32,10 @@ export async function addDetailedBuilding(
     box.getSize(size)
     const sx = size.x > 0.01 ? w / size.x : 1
     const sz = size.z > 0.01 ? d / size.z : 1
-    const sizeVariation = 0.94 + (variationSeed % 9) * 0.01
+    const sizeVariation = 0.90 + (variationSeed % 13) * 0.018
     const s = Math.min(sx, sz) * 0.95 * sizeVariation
     model.scale.setScalar(s)
-    model.rotation.y = (((variationSeed % 5) - 2) * 0.025)
+    model.rotation.y = (((variationSeed % 9) - 4) * 0.035)
     // Slight facade tone variation makes adjacent houses less repetitive.
     model.traverse((node) => {
       const mesh = node as THREE.Mesh
@@ -43,7 +43,7 @@ export async function addDetailedBuilding(
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       materials.forEach((material) => {
         const mat = material as THREE.MeshStandardMaterial
-        if (mat.color) mat.color.offsetHSL((variationSeed % 7) * 0.003, 0, ((variationSeed % 5) - 2) * 0.012)
+        if (mat.color) mat.color.offsetHSL((variationSeed % 11) * 0.009, 0.025, ((variationSeed % 7) - 3) * 0.018)
       })
     })
     groundToFloor(model)
