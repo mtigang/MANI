@@ -658,9 +658,13 @@ export class Game {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat)
         bulb.position.set(x + side * 0.65, 4.8, z)
         this.scene.add(bulb)
-        const pl = new THREE.PointLight(0xffe2b0, 1.7, 14, 1.45)
-        pl.position.set(x + side * 0.65, 4.7, z)
-        this.scene.add(pl)
+        // Keep only a sparse set of real lights; emissive bulbs provide the
+        // visible lamp glow without compiling dozens of dynamic point lights.
+        if (this.device !== 'mobile' && side === 1 && Math.abs(x) % 12 === 0) {
+          const pl = new THREE.PointLight(0xffe2b0, 1.25, 12, 1.5)
+          pl.position.set(x + side * 0.65, 4.7, z)
+          this.scene.add(pl)
+        }
       }
     }
 
@@ -1304,6 +1308,7 @@ export class Game {
     this.storyUI?.destroy()
     this.introVideo.destroy()
     this.input.destroy()
+    this.streamer?.destroy()
     this.hidePauseOverlay()
     this.hideInteractHint()
     this.hideStandHint()
