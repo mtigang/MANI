@@ -33,7 +33,7 @@ export class PoliceLine {
     let emblemAspect = 1
     let rankAspect = 1
     const emblemTexture = textureLoader.load(
-      `${import.meta.env.BASE_URL}960px-NAJA.svg.png`,
+      `${import.meta.env.BASE_URL}assets/960px-NAJA.svg.png`,
       (texture) => {
         emblemAspect = texture.image.width / texture.image.height
         this.officers.forEach((officer) => officer.traverse((child) => {
@@ -54,7 +54,7 @@ export class PoliceLine {
     })
 
     const rankTexture = textureLoader.load(
-      `${import.meta.env.BASE_URL}10-Sotvan_2_-_Naja.png`,
+      `${import.meta.env.BASE_URL}assets/10-Sotvan_2_-_Naja.png`,
       (texture) => {
         rankAspect = texture.image.width / texture.image.height
         this.officers.forEach((officer) => officer.traverse((child) => {
