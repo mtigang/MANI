@@ -13,6 +13,7 @@ import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
+import { WeaponSystem } from './systems/WeaponSystem'
 import { settings } from './core/Settings'
 import { detectDevice } from './core/Device'
 import { audio, FootSurface } from './core/AudioManager'
@@ -83,6 +84,7 @@ export class Game {
   private tvCinematic: { elapsed: number; startFov: number; yaw: number; pitch: number } | null = null
   private tvHintEl: HTMLDivElement | null = null
   private wardrobeGroup: THREE.Group | null = null
+  private weaponSys = new WeaponSystem()
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
 
@@ -590,18 +592,7 @@ export class Game {
     await load('bed', -4.45, -4.55, Math.PI / 2, 1.35)
     this.addCollider(-4.45, -4.55, 1.35, 1.15)
     this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
-    // Static story prop inside the wardrobe; it is not equipped or used here.
-    try {
-      const prop = await loadModel(MODELS.weapon)
-      const bounds = new THREE.Box3().setFromObject(prop)
-      const size = new THREE.Vector3()
-      bounds.getSize(size)
-      const maxDim = Math.max(size.x, size.y, size.z, 0.01)
-      prop.scale.setScalar(0.52 / maxDim)
-      prop.position.set(0, 0.92, 0.08)
-      prop.rotation.y = Math.PI / 2
-      this.wardrobeGroup.add(prop)
-    } catch (e) { console.warn('Wardrobe story prop failed to load', e) }
+    await this.weaponSys.placeInWardrobe(this.wardrobeGroup)
     this.addCollider(-5.2, -0.65, 0.48, 0.82)
     await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
@@ -1300,10 +1291,20 @@ export class Game {
           this.showInteractHint(this.tvGroup.userData.tvPowered ? 'E  ·  خاموش کردن تلویزیون' : 'E  ·  روشن کردن تلویزیون')
           if (this.input.consumeInteract()) this.toggleTV()
         } else if (this.wardrobeGroup && wardrobeDistance < 2.3) {
-          this.showInteractHint(this.wardrobeGroup.userData.wardrobeOpen ? 'E  ·  بستن کمد' : 'E  ·  باز کردن کمد')
-          if (this.input.consumeInteract()) {
-            toggleInteractiveWardrobe(this.wardrobeGroup)
-            audio.playDoor()
+          if (this.weaponSys.canPickup(this.player.position, this.wardrobeGroup)) {
+            this.showInteractHint('E  ·  برداشتن اسلحه')
+            if (this.input.consumeInteract()) {
+              if (this.weaponSys.pickup(this.wardrobeGroup)) {
+                void this.weaponSys.ensureViewModel(this.camera)
+                this.storyUI.showSubtitle('اسلحه برداشته شد — کلیک چپ: شلیک', 2800)
+              }
+            }
+          } else {
+            this.showInteractHint(this.wardrobeGroup.userData.wardrobeOpen ? 'E  ·  بستن کمد' : 'E  ·  باز کردن کمد')
+            if (this.input.consumeInteract()) {
+              toggleInteractiveWardrobe(this.wardrobeGroup)
+              audio.playDoor()
+            }
           }
         } else if (this.saman && !this.endingPlayed && sd < 2.6) {
           this.showInteractHint('E  ·  صحبت با سامان')
@@ -1351,6 +1352,32 @@ export class Game {
       // FP body
       if (!this.fpBody) this.fpBody = new FirstPersonBody(this.camera)
       this.fpBody.update(dt, this.player.isMoving, this.player.isRunning)
+      void this.weaponSys.ensureViewModel(this.camera)
+      this.weaponSys.update(dt)
+      // Free fire when armed + pointer locked (or mobile)
+      if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
+        if (this.input.consumeFire()) {
+          const targets = this.policeLine?.getHitTargets() ?? []
+          const hit = this.weaponSys.tryFire(this.camera, this.scene, targets)
+          if (hit) {
+            this.weaponSys.spawnTracer(
+              this.scene,
+              this.camera.getWorldPosition(new THREE.Vector3()),
+              hit.point
+            )
+            const killed = this.policeLine?.applyHit(hit.object, 100)
+            if (killed) {
+              this.storyUI.showSubtitle('یک مأمور از پا درآمد… بقیه حمله می‌کنند!', 2500)
+            }
+          } else {
+            // miss tracer short
+            const origin = this.camera.getWorldPosition(new THREE.Vector3())
+            const dir = new THREE.Vector3()
+            this.camera.getWorldDirection(dir)
+            this.weaponSys.spawnTracer(this.scene, origin, origin.clone().add(dir.multiplyScalar(40)))
+          }
+        }
+      }
 
       // Camera shake from shot
       this.player.applyToCamera(this.camera)
