@@ -12,6 +12,7 @@ export class AudioManager {
   private footTimer = 0
   private lastFootVariant = 0
   private wasMoving = false
+  private menuAudio: HTMLAudioElement | null = null
 
   constructor() {
     settings.onChange(s => this.applyVolumes(s))
@@ -62,6 +63,30 @@ export class AudioManager {
     set(listener.upX, 0)
     set(listener.upY, 1)
     set(listener.upZ, 0)
+  }
+
+
+  /** Soft violin for intro/menu screens */
+  playMenuMusic() {
+    try {
+      if (!this.menuAudio) {
+        this.menuAudio = new Audio(`${import.meta.env.BASE_URL}assets/menu-music.mp3`)
+        this.menuAudio.loop = true
+        this.menuAudio.volume = 0.18
+      }
+      void this.menuAudio.play().catch(() => {})
+    } catch { /* ignore */ }
+  }
+
+  stopMenuMusic() {
+    if (this.menuAudio) {
+      this.menuAudio.pause()
+      this.menuAudio.currentTime = 0
+    }
+  }
+
+  setMenuMusicVolume(v: number) {
+    if (this.menuAudio) this.menuAudio.volume = Math.max(0, Math.min(1, v * 0.22))
   }
 
   async startAmbient() {
