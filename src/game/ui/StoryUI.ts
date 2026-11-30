@@ -9,6 +9,8 @@ export class StoryUI {
   private endEl: HTMLDivElement
   private onPhoneAck: () => void
   private onMainMenu: () => void
+  private subtitleTimer: number | null = null
+  private keyHandler: (event: KeyboardEvent) => void
 
   constructor(container: HTMLElement, onPhoneAck: () => void, onMainMenu: () => void = () => {}) {
     this.onPhoneAck = onPhoneAck
@@ -54,13 +56,14 @@ export class StoryUI {
       this.onPhoneAck()
     }
     this.root.querySelector('.phone-close')!.addEventListener('click', closePhone)
-    window.addEventListener('keydown', (e) => {
+    this.keyHandler = (e: KeyboardEvent) => {
       if (this.phoneEl.classList.contains('hidden')) return
       if (e.code === 'Escape' || e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
         e.preventDefault()
         closePhone()
       }
-    })
+    }
+    window.addEventListener('keydown', this.keyHandler)
 
     story.onChange((_s, obj) => this.refreshObjective(obj))
     this.root.querySelector('#chapter-end-menu')?.addEventListener('click', () => {
@@ -92,9 +95,13 @@ export class StoryUI {
   }
 
   showSubtitle(text: string, ms = 3200) {
+    if (this.subtitleTimer !== null) window.clearTimeout(this.subtitleTimer)
     this.subtitleEl.textContent = text
     this.subtitleEl.classList.remove('hidden')
-    window.setTimeout(() => this.subtitleEl.classList.add('hidden'), ms)
+    this.subtitleTimer = window.setTimeout(() => {
+      this.subtitleEl.classList.add('hidden')
+      this.subtitleTimer = null
+    }, ms)
   }
 
   showChapterEnd() {
@@ -102,6 +109,8 @@ export class StoryUI {
   }
 
   destroy() {
+    if (this.subtitleTimer !== null) window.clearTimeout(this.subtitleTimer)
+    window.removeEventListener('keydown', this.keyHandler)
     this.root.remove()
   }
 }
