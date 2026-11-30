@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loadModel, MODELS, groundToFloor } from './AssetLoader'
+import { loadModel, MODELS } from './AssetLoader'
 import { audio } from '../core/AudioManager'
 
 /**
@@ -119,7 +119,7 @@ export class WeaponSystem {
    */
   tryFire(
     camera: THREE.PerspectiveCamera,
-    scene: THREE.Scene,
+    _scene: THREE.Scene,
     targets: THREE.Object3D[]
   ): { point: THREE.Vector3; object: THREE.Object3D; distance: number } | null {
     if (!this.equipped || this.cooldown > 0) return null
@@ -143,7 +143,7 @@ export class WeaponSystem {
   }
 
   /** Simple tracer for feedback */
-  spawnTracer(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3) {
+  spawnTracer(_scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3) {
     const dir = new THREE.Vector3().subVectors(to, from)
     const len = dir.length()
     const mid = from.clone().add(to).multiplyScalar(0.5)
