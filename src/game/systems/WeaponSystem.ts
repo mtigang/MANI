@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { loadModel, MODELS, groundToFloor } from './AssetLoader'
+import { loadModel, MODELS } from './AssetLoader'
 import { audio } from '../core/AudioManager'
 
 /**
@@ -119,7 +119,7 @@ export class WeaponSystem {
    */
   tryFire(
     camera: THREE.PerspectiveCamera,
-    scene: THREE.Scene,
+    _scene: THREE.Scene,
     targets: THREE.Object3D[]
   ): { point: THREE.Vector3; object: THREE.Object3D; distance: number } | null {
     if (!this.equipped || this.cooldown > 0) return null

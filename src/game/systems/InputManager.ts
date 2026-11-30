@@ -331,6 +331,12 @@ export class InputManager {
     return i
   }
 
+  consumeFire() {
+    const f = this.state.fire
+    this.state.fire = false
+    return f
+  }
+
   destroy() {
     this.touchRoot?.remove()
     this.touchRoot = null
