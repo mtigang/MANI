@@ -30,6 +30,54 @@ export class PoliceLine {
     const barrierMat = new THREE.MeshStandardMaterial({ color: 0xc9c5b8, roughness: 0.8 })
     const red = new THREE.MeshStandardMaterial({ color: 0xa92e32, roughness: 0.72 })
 
+    const textureLoader = new THREE.TextureLoader()
+    let emblemAspect = 1
+    let rankAspect = 1
+    const emblemTexture = textureLoader.load(
+      `${import.meta.env.BASE_URL}960px-NAJA.svg.png`,
+      (texture) => {
+        emblemAspect = texture.image.width / texture.image.height
+        this.officers.forEach((officer) => officer.traverse((child) => {
+          if (child.userData.najaEmblem) child.scale.set(0.19 * emblemAspect, 0.19, 1)
+        }))
+      }
+    )
+    emblemTexture.colorSpace = THREE.SRGBColorSpace
+    emblemTexture.anisotropy = 4
+    const emblemMaterial = new THREE.MeshBasicMaterial({
+      map: emblemTexture,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    })
+
+    const rankTexture = textureLoader.load(
+      `${import.meta.env.BASE_URL}10-Sotvan_2_-_Naja.png`,
+      (texture) => {
+        rankAspect = texture.image.width / texture.image.height
+        this.officers.forEach((officer) => officer.traverse((child) => {
+          if (child.userData.najaRank) {
+            if (rankAspect >= 0.19 / 0.11) child.scale.set(0.19, 0.19 / rankAspect, 1)
+            else child.scale.set(0.11 * rankAspect, 0.11, 1)
+          }
+        }))
+      }
+    )
+    rankTexture.colorSpace = THREE.SRGBColorSpace
+    rankTexture.anisotropy = 4
+    const rankMaterial = new THREE.MeshBasicMaterial({
+      map: rankTexture,
+      transparent: true,
+      alphaTest: 0.08,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1
+    })
+
     const makeOfficer = (x: number, z: number, scale = 1) => {
       const o = new THREE.Group()
       o.position.set(x, 0, z)
@@ -57,64 +105,24 @@ export class PoliceLine {
       const helmetRim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.045, 16), helmet)
       helmetRim.position.y = 1.68
       o.add(helmetRim)
-      // Official NAJA chest emblem texture, positioned on the front of the vest.
-      const textureLoader = new THREE.TextureLoader()
-      const emblemTexture = textureLoader.load(`${import.meta.env.BASE_URL}960px-NAJA.svg.png`)
-      emblemTexture.colorSpace = THREE.SRGBColorSpace
-      emblemTexture.anisotropy = 4
-      const emblemMaterial = new THREE.MeshBasicMaterial({
-        map: emblemTexture,
-        transparent: true,
-        alphaTest: 0.08,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1
-      })
+      // Official NAJA emblem on the chest.
       const emblem = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), emblemMaterial)
       emblem.position.set(0.16, 1.19, 0.307)
-      const emblemHeight = 0.19
-      const fitEmblem = () => {
-        const image = emblemTexture.image as HTMLImageElement | undefined
-        if (!image?.width || !image?.height) return
-        const aspect = image.width / image.height
-        emblem.scale.set(emblemHeight * aspect, emblemHeight, 1)
-      }
-      if (emblemTexture.image?.width) fitEmblem()
-      else emblemTexture.onUpdate = fitEmblem
+      emblem.scale.set(0.19 * emblemAspect, 0.19, 1)
+      emblem.userData.najaEmblem = true
       o.add(emblem)
 
       // Rank insignia on both shoulder epaulettes.
-      const rankTexture = textureLoader.load(`${import.meta.env.BASE_URL}10-Sotvan_2_-_Naja.png`)
-      rankTexture.colorSpace = THREE.SRGBColorSpace
-      rankTexture.anisotropy = 4
-      const rankMaterial = new THREE.MeshBasicMaterial({
-        map: rankTexture,
-        transparent: true,
-        alphaTest: 0.08,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -1
-      })
       for (const side of [-1, 1]) {
         const rankPatch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), rankMaterial)
         rankPatch.position.set(side * 0.25, 1.445, 0.015)
         rankPatch.rotation.x = -Math.PI / 2
-        const rankWidth = 0.19
-        const rankDepth = 0.11
-        const fitRank = () => {
-          const image = rankTexture.image as HTMLImageElement | undefined
-          if (!image?.width || !image?.height) return
-          const aspect = image.width / image.height
-          if (aspect >= rankWidth / rankDepth) {
-            rankPatch.scale.set(rankWidth, rankWidth / aspect, 1)
-          } else {
-            rankPatch.scale.set(rankDepth * aspect, rankDepth, 1)
-          }
+        if (rankAspect >= 0.19 / 0.11) {
+          rankPatch.scale.set(0.19, 0.19 / rankAspect, 1)
+        } else {
+          rankPatch.scale.set(0.11 * rankAspect, 0.11, 1)
         }
-        if (rankTexture.image?.width) fitRank()
-        else rankTexture.onUpdate = fitRank
+        rankPatch.userData.najaRank = true
         o.add(rankPatch)
       }
 
