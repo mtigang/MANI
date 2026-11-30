@@ -141,6 +141,10 @@ export class PoliceLine {
         boot.rotation.x = Math.PI / 2
         o.add(boot)
       }
+      o.userData.isPoliceOfficer = true
+      o.userData.hp = 100
+      o.userData.alive = true
+      o.userData.aggro = false
       this.scene.add(o)
       this.officers.push(o)
       return o
@@ -202,6 +206,50 @@ export class PoliceLine {
     this.ready = true
   }
 
+
+  /** Meshes used for weapon raycasts */
+  getHitTargets(): THREE.Object3D[] {
+    return this.officers.filter((o) => o.userData.alive)
+  }
+
+  /** Apply damage from player shot. Returns true if officer died. */
+  applyHit(object: THREE.Object3D, damage = 100): boolean {
+    let root: THREE.Object3D | null = object
+    while (root && !root.userData.isPoliceOfficer) root = root.parent
+    if (!root || !root.userData.alive) return false
+    root.userData.hp = (root.userData.hp as number) - damage
+    if (root.userData.hp > 0) {
+      // flinch
+      root.rotation.z = (Math.random() - 0.5) * 0.2
+      return false
+    }
+    root.userData.alive = false
+    root.userData.hp = 0
+    // Death: collapse
+    root.rotation.x = Math.PI / 2
+    root.position.y = 0.15
+    root.traverse((c) => {
+      const m = c as THREE.Mesh
+      if (m.isMesh) {
+        const mat = m.material as THREE.MeshStandardMaterial
+        if (mat && mat.color) mat.color.multiplyScalar(0.45)
+      }
+    })
+    // Aggro remaining
+    this.officers.forEach((o) => {
+      if (o.userData.alive) o.userData.aggro = true
+    })
+    this.aggressive = true
+    return true
+  }
+
+  private aggressive = false
+  private attackTimer = 0
+
+  isAggressive() {
+    return this.aggressive
+  }
+
   getSirenMeshes() { return this.sirenMeshes }
   getSirenLights() { return this.sirenLights }
 
@@ -214,6 +262,36 @@ export class PoliceLine {
   ): boolean {
     if (!this.ready || this.failed) return false
     const pulse = (Math.sin(t * 10) + 1) * 0.5
+
+    // Combat: remaining officers rush the player after a kill
+    if (this.aggressive) {
+      let nearest = 999
+      this.officers.forEach((o) => {
+        if (!o.userData.alive) return
+        const dx = playerPos.x - o.position.x
+        const dz = playerPos.z - o.position.z
+        const dist = Math.sqrt(dx * dx + dz * dz)
+        nearest = Math.min(nearest, dist)
+        if (dist > 0.4) {
+          const speed = 2.8
+          o.position.x += (dx / dist) * speed * dt
+          o.position.z += (dz / dist) * speed * dt
+          o.rotation.y = Math.atan2(dx, dz)
+        }
+      })
+      this.attackTimer += dt
+      if (nearest < 2.2 && this.attackTimer > 0.6) {
+        this.failed = true
+        onWarn('شلیک پلیس!')
+        onClear()
+        return true
+      }
+      if (nearest < 12 && this.attackTimer > 0.05) {
+        // continuous pressure message once
+        if (this.attackTimer < 0.1) onWarn('پلیس‌ها حمله کردند!')
+      }
+    }
+
     this.sirenLights.forEach((light, i) => {
       light.intensity = i % 2 === 0 ? pulse * 2.2 : (1 - pulse) * 2.2
     })

@@ -9,6 +9,7 @@ export type InputState = {
   interact: boolean
   pause: boolean
   inventory: boolean
+  fire: boolean
   lookX: number
   lookY: number
 }
@@ -20,7 +21,7 @@ export type InputState = {
 export class InputManager {
   state: InputState = {
     forward: 0, right: 0, run: false, jump: false,
-    interact: false, pause: false, inventory: false, lookX: 0, lookY: 0
+    interact: false, pause: false, inventory: false, fire: false, lookX: 0, lookY: 0
   }
 
   private keys = new Set<string>()
@@ -106,6 +107,7 @@ export class InputManager {
       }
       if (e.code === 'KeyE') this.state.interact = true
       if (e.code === 'KeyI') this.state.inventory = true
+      if (e.code === 'KeyF') this.state.fire = true
     }, true)
 
     window.addEventListener('keyup', e => {
@@ -128,9 +130,15 @@ export class InputManager {
       onRightClick(e)
     }, true)
 
-    this.canvas.addEventListener('click', () => {
-      // Left-click intentionally does not capture the pointer.
+    this.canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled || this.uiMode) return
+      if (e.button === 0 && this.pointerLocked) {
+        this.state.fire = true
+      }
     })
+    // Mobile: fire button
+    // left-click does not lock pointer (RMB only)
+
 
     document.addEventListener('pointerlockchange', () => {
       this.pointerLocked = document.pointerLockElement === this.canvas
@@ -172,6 +180,7 @@ export class InputManager {
         <button data-mani-control="run" aria-label="Run" style="pointer-events:auto;width:54px;height:54px;border-radius:50%;border:1px solid #ffffff88;background:#161923aa;color:white;font-size:12px;">دویدن</button>
         <button data-mani-control="interact" aria-label="Interact" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">تعامل</button>
         <button data-mani-control="jump" aria-label="Jump or stand" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">بلندشو</button>
+        <button data-mani-control="fire" aria-label="Fire" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ff886688;background:#4a2020aa;color:white;font-size:13px;">شلیک</button>
       </div>
     `
     document.body.appendChild(root)
@@ -250,6 +259,7 @@ export class InputManager {
         if (control === 'run') this.touchRun = down
         if (control === 'jump') this.touchJump = down
         if (control === 'interact') this.state.interact = down
+        if (control === 'fire' && down) this.state.fire = true
       }
       button.addEventListener('pointerdown', e => {
         if (!this.enabled || this.uiMode) return
