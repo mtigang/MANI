@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clearCrowdMembers } from './CrowdHumanoid'
 import type { AABB } from './Collision'
 
 export type ChunkId = string
@@ -66,6 +67,7 @@ export class WorldStreamer {
 
   private unload(entry: ChunkEntry) {
     if (entry.group) {
+      if (entry.def.id === 'crowd_east') clearCrowdMembers()
       this.scene.remove(entry.group)
       this.disposeObject(entry.group)
       const owned = new Set(entry.colliders)

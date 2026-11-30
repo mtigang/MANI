@@ -9,7 +9,7 @@ import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject 
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
-import { createCrowdHumanoid, updateCrowdHumanoid } from './systems/CrowdHumanoid'
+import { placeCrowdClustered, updateAllCrowd, appendActiveCrowdColliders, notifyCrowdShot, recommendedCrowdCount } from './systems/CrowdHumanoid'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
@@ -845,7 +845,15 @@ export class Game {
     plaza.receiveShadow = true
     group.add(plaza)
 
-    // Backdrop buildings north of plaza (GLB)
+    // Soft haze volume (cheap)
+    const haze = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 16),
+      new THREE.MeshBasicMaterial({ color: 0xb8a890, transparent: true, opacity: 0.07, depthWrite: false })
+    )
+    haze.rotation.x = -Math.PI / 2
+    haze.position.set(cx, 0.4, cz)
+    group.add(haze)
+
     const bJobs: Promise<void>[] = []
     for (let i = 0; i < 4; i++) {
       const bx = cx - 8 + i * 5.2
@@ -854,20 +862,9 @@ export class Game {
     await Promise.all(bJobs)
 
     const rnd = mulberry32(1404)
-    const samanX = this.samanPos.x
-    const samanZ = this.samanPos.z
-    for (let i = 0; i < 24; i++) {
-      let px = 0
-      let pz = 0
-      for (let tries = 0; tries < 20; tries++) {
-        px = cx + (rnd() - 0.5) * 14
-        pz = cz + (rnd() - 0.5) * 10
-        const dx = px - samanX
-        const dz = pz - samanZ
-        if (dx * dx + dz * dz >= 2.2 * 2.2) break
-      }
-      createCrowdHumanoid(group, px, pz, rnd() * Math.PI * 2, i)
-    }
+    const n = recommendedCrowdCount()
+    placeCrowdClustered(group, cx, cz, this.samanPos.x, this.samanPos.z, rnd, n, chunkColliders)
+    this.crowdPlaza = { cx, cz }
   }
 
   private createWorldBounds() {
@@ -1030,6 +1027,7 @@ export class Game {
     if (this.endingPlayed && this.ending) return
     this.endingPlayed = true
     this.chapterLocked = true
+    this.saman?.setDialogue(true)
     this.input.setEnabled(false)
     this.hideInteractHint()
     story.onMeetSaman()
@@ -1320,10 +1318,15 @@ export class Game {
 
       // Police line AI
       void this.streamer?.update(this.player.position)
-      this.saman?.update(this.player.position)
-      this.scene.traverse((o) => {
-        if ((o as THREE.Group).isGroup && o.userData.crowdAnim) updateCrowdHumanoid(o as THREE.Group, t)
-      })
+      this.saman?.update(this.player.position, dt)
+      updateAllCrowd(dt, t, this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
+      // Active crowd colliders only
+      this.crowdColliderScratch.length = 0
+      appendActiveCrowdColliders(this.crowdColliderScratch)
+      if (this.crowdColliderScratch.length) {
+        resolveAABB(this.player.position, this.playerRadius, this.crowdColliderScratch)
+      }
+      audio.updateCrowdAmbience(this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
       void this.vehicleManager.trySpawn(this.player.position.z, this.scene)
       this.vehicleManager.update(dt, this.scene)
       if (this.policeLine) {
@@ -1358,9 +1361,10 @@ export class Game {
             const gt = m.geometry.type
             if (gt.includes('Box') || gt.includes('Plane') || gt.includes('Buffer')) blockers.push(m)
           })
-          const hit = this.weaponSys.tryFire(this.camera, targets, blockers)
           const origin = this.camera.getWorldPosition(new THREE.Vector3())
+          const hit = this.weaponSys.tryFire(this.camera, targets, blockers)
           if (hit) {
+            notifyCrowdShot(origin.x, origin.z)
             this.weaponSys.spawnTracer(this.scene, origin, hit.point)
             if (hit.kind === 'officer' && hit.object) {
               const killed = this.policeLine?.applyHit(hit.object, 100)
