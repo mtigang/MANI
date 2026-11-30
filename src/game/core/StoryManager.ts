@@ -38,6 +38,23 @@ export class StoryManager {
     this.listeners.push(fn)
   }
 
+  restore(stage: StoryStage, objective: ObjectiveId, flags: Partial<typeof this.flags>) {
+    this.stage = stage
+    this.objective = objective
+    this.flags = {
+      phoneSeen: false,
+      innerVoicePlayed: false,
+      leftRoom: false,
+      leftBuilding: false,
+      policeWarned: false,
+      policeShot: false,
+      samanMsgShown: false,
+      chapterEnded: false,
+      ...flags
+    }
+    this.emit()
+  }
+
   private emit() {
     this.listeners.forEach(fn => fn(this.stage, this.objective))
   }
