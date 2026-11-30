@@ -98,6 +98,28 @@ export class PoliceLine {
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 14), skin)
       head.position.y = 1.62
       o.add(head)
+      // Face (simple but readable)
+      const face = new THREE.Group()
+      face.position.set(0, 1.62, 0.12)
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.02, 0.02), dark)
+      brow.position.set(0, 0.04, 0.06)
+      face.add(brow)
+      for (const sx of [-0.04, 0.04]) {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.4 }))
+        eye.position.set(sx, 0.02, 0.08)
+        face.add(eye)
+        const white = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.6 }))
+        white.position.set(sx, 0.02, 0.07)
+        face.add(white)
+      }
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.025), skin)
+      nose.position.set(0, -0.02, 0.1)
+      face.add(nose)
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.01, 0.01), dark)
+      mouth.position.set(0, -0.05, 0.09)
+      face.add(mouth)
+      o.add(face)
+
       const helmetShell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), helmet)
       helmetShell.position.y = 1.72
       o.add(helmetShell)
@@ -106,7 +128,7 @@ export class PoliceLine {
       o.add(helmetRim)
       // Official NAJA emblem on the chest.
       const emblem = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), emblemMaterial)
-      emblem.position.set(0.16, 1.19, 0.307)
+      emblem.position.set(-0.14, 1.18, 0.30) // left chest
       emblem.scale.set(0.19 * emblemAspect, 0.19, 1)
       emblem.userData.najaEmblem = true
       o.add(emblem)
@@ -114,8 +136,9 @@ export class PoliceLine {
       // Rank insignia on both shoulder epaulettes.
       for (const side of [-1, 1]) {
         const rankPatch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), rankMaterial)
-        rankPatch.position.set(side * 0.25, 1.445, 0.015)
+        rankPatch.position.set(side * 0.25, 1.445, 0.02)
         rankPatch.rotation.x = -Math.PI / 2
+        rankPatch.rotation.z = Math.PI / 2 // 90° counter-clockwise
         if (rankAspect >= 0.19 / 0.11) {
           rankPatch.scale.set(0.19, 0.19 / rankAspect, 1)
         } else {
@@ -145,6 +168,9 @@ export class PoliceLine {
       o.userData.hp = 100
       o.userData.alive = true
       o.userData.aggro = false
+      o.userData.homeX = x
+      o.userData.homeZ = z
+      o.userData.homeRotY = o.rotation.y
       this.scene.add(o)
       this.officers.push(o)
       return o
@@ -250,6 +276,30 @@ export class PoliceLine {
     return this.aggressive
   }
 
+  /** Restore officers after player fail / respawn */
+  resetLine() {
+    this.aggressive = false
+    this.attackTimer = 0
+    this.failed = false
+    this.warned = false
+    this.nearTime = 0
+    this.officers.forEach((o) => {
+      o.userData.alive = true
+      o.userData.hp = 100
+      o.userData.aggro = false
+      o.position.set(o.userData.homeX, 0, o.userData.homeZ)
+      o.rotation.set(0, o.userData.homeRotY, 0)
+      o.traverse((c) => {
+        const m = c as THREE.Mesh
+        if (m.isMesh && m.material && (m.material as THREE.MeshStandardMaterial).color) {
+          // leave materials; death darkened them — rebuild is heavy, slight brighten
+          const mat = m.material as THREE.MeshStandardMaterial
+          if (mat.color) mat.color.multiplyScalar(1.05)
+        }
+      })
+    })
+  }
+
   getSirenMeshes() { return this.sirenMeshes }
   getSirenLights() { return this.sirenLights }
 
@@ -270,25 +320,32 @@ export class PoliceLine {
         if (!o.userData.alive) return
         const dx = playerPos.x - o.position.x
         const dz = playerPos.z - o.position.z
-        const dist = Math.sqrt(dx * dx + dz * dz)
+        const dist = Math.sqrt(dx * dx + dz * dz) || 0.001
         nearest = Math.min(nearest, dist)
-        if (dist > 0.4) {
-          const speed = 2.8
-          o.position.x += (dx / dist) * speed * dt
-          o.position.z += (dz / dist) * speed * dt
+        if (dist > 1.2) {
+          const speed = 2.2
+          let nx = o.position.x + (dx / dist) * speed * dt
+          let nz = o.position.z + (dz / dist) * speed * dt
+          // Stay on street band — never enter house (z < 8) or past sidewalk
+          nz = Math.max(8.5, Math.min(20.5, nz))
+          // Do not pass deep into positive-X past mid street toward living rooms
+          nx = Math.min(nx, 4.0)
+          nx = Math.max(nx, this.lineX - 2)
+          o.position.x = nx
+          o.position.z = nz
           o.rotation.y = Math.atan2(dx, dz)
         }
       })
       this.attackTimer += dt
-      if (nearest < 2.2 && this.attackTimer > 0.6) {
+      if (this.attackTimer > 0.08 && this.attackTimer < 0.12) {
+        onWarn('پلیس‌ها آتش گشودند!')
+      }
+      // Shoot player when in range — cinematic fail with stronger feedback
+      if (nearest < 9.0 && this.attackTimer > 1.4) {
         this.failed = true
-        onWarn('شلیک پلیس!')
+        onWarn('اصابت!')
         onClear()
         return true
-      }
-      if (nearest < 12 && this.attackTimer > 0.05) {
-        // continuous pressure message once
-        if (this.attackTimer < 0.1) onWarn('پلیس‌ها حمله کردند!')
       }
     }
 
