@@ -1158,6 +1158,10 @@ export class Game {
         this.player.update(dt)
       }
 
+      audio.updateListener(
+        this.player.position.x, this.player.position.y, this.player.position.z,
+        this.player.yaw, this.player.pitch
+      )
       const surface = this.getFootSurface()
       audio.updateFootsteps(dt, this.player.isMoving && !this.player.sitting, this.player.isRunning, surface)
 
