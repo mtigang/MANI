@@ -4,6 +4,7 @@ import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
 import { createRealisticTV, updateRealisticTV, createInteractiveWardrobe, toggleInteractiveWardrobe, updateInteractiveWardrobe } from './systems/Furniture'
+import { buildKitchen } from './systems/KitchenLayout'
 import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
@@ -599,32 +600,8 @@ export class Game {
     await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
     await load('floorLamp', 4.0, 3.0, 0, 1.7)
-    // Wall-backed appliance run: fridge, sink, cooker and one cabinet share
-    // the same rear line. Their collision footprints meet the wall so there is
-    // no walkable gap behind them.
-    const backZ = 5.48
-    await load('fridge', -0.15, backZ, Math.PI, 1.9)
-    this.addCollider(-0.15, 5.58, 0.62, 0.48)
-    await load('sink', -1.62, backZ, Math.PI, 1.0)
-    this.addCollider(-1.62, 5.58, 0.72, 0.48)
-    await load('cooker', -3.08, backZ, Math.PI, 1.0)
-    this.addCollider(-3.08, 5.58, 0.62, 0.48)
-    await load('baseCabinet', -4.48, backZ, Math.PI, 1.0)
-    this.addCollider(-4.48, 5.58, 0.62, 0.48)
+    await buildKitchen(this.scene, this.colliders)
 
-    // A compact aisle, then a second forward-facing row made ONLY of cabinets.
-    for (const x of [-4.0, -2.65, -1.3]) {
-      await load('baseCabinet', x, 3.72, Math.PI, 0.98)
-      this.addCollider(x, 3.72, 0.59, 0.43)
-    }
-    try {
-      const wc = await loadModel(MODELS.wallCabinet)
-      wc.rotation.y = Math.PI
-      wc.position.set(-2.55, 0, 5.22)
-      groundToFloor(wc, 0.55)
-      wc.position.y = 1.62
-      this.scene.add(wc)
-    } catch (e) { console.warn('wallCabinet', e) }
   }
 
   private async createCorridorAndStairs() {
