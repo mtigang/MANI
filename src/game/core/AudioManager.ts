@@ -67,6 +67,51 @@ export class AudioManager {
 
 
   /** Soft violin for intro/menu screens */
+
+  private crowdNodes: { filter: BiquadFilterNode; gain: GainNode; osc: OscillatorNode[] } | null = null
+
+  /** Positional protest murmur – louder near plaza, lowpassed when far */
+  updateCrowdAmbience(px: number, pz: number, cx: number, cz: number) {
+    this.ensure()
+    if (!this.ctx || !this.sfxGain) return
+    const dist = Math.hypot(px - cx, pz - cz)
+    const near = Math.max(0, 1 - dist / 42)
+    if (!this.crowdNodes) {
+      const filter = this.ctx.createBiquadFilter()
+      filter.type = 'lowpass'
+      filter.frequency.value = 800
+      const gain = this.ctx.createGain()
+      gain.gain.value = 0
+      const oscs: OscillatorType[] = ['sawtooth', 'triangle', 'sine']
+      const osc: OscillatorNode[] = []
+      for (let i = 0; i < 3; i++) {
+        const o = this.ctx.createOscillator()
+        o.type = oscs[i]
+        o.frequency.value = 90 + i * 40
+        const g = this.ctx.createGain()
+        g.gain.value = 0.04 + i * 0.02
+        o.connect(g)
+        g.connect(filter)
+        o.start()
+        osc.push(o)
+      }
+      filter.connect(gain)
+      gain.connect(this.sfxGain)
+      this.crowdNodes = { filter, gain, osc }
+    }
+    const t = this.ctx.currentTime
+    this.crowdNodes.gain.gain.setTargetAtTime(near * 0.22 * (this.sfxGain.gain.value > 0 ? 1 : 0), t, 0.2)
+    this.crowdNodes.filter.frequency.setTargetAtTime(400 + near * 1800, t, 0.25)
+  }
+
+  stopCrowdAmbience() {
+    if (!this.crowdNodes) return
+    try {
+      this.crowdNodes.osc.forEach((o) => o.stop())
+    } catch { /* */ }
+    this.crowdNodes = null
+  }
+
   playMenuMusic() {
     try {
       if (!this.menuAudio) {
