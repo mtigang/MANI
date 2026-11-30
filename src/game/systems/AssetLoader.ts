@@ -45,6 +45,15 @@ export async function loadModel(path: string): Promise<THREE.Group> {
     cache.set(url, template)
   }
   const clone = template.clone(true)
+  // Each placed instance owns geometry/materials; cached textures stay shared.
+  clone.traverse((obj) => {
+    const mesh = obj as THREE.Mesh
+    if (!mesh.isMesh) return
+    mesh.geometry = mesh.geometry.clone()
+    mesh.material = Array.isArray(mesh.material)
+      ? mesh.material.map((material) => material.clone())
+      : mesh.material.clone()
+  })
   fixMaterials(clone)
   return clone
 }
