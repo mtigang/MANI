@@ -343,7 +343,7 @@ export class Game {
       document.head.appendChild(style)
       this.tvHintEl = document.createElement('div')
       this.tvHintEl.textContent = 'تلویزیون را روشن کنید'
-      this.tvHintEl.style.cssText = 'position:absolute;left:3.5%;top:48%;transform:translateY(-50%);padding:12px 18px;border-radius:10px;background:rgba(8,12,18,.78);border:1px solid rgba(220,225,235,.35);color:#fff;font:600 20px 'Segoe UI',Tahoma,sans-serif;letter-spacing:0.02em;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none;z-index:175;animation:mani-tv-pulse 1.15s ease-in-out infinite;'
+      this.tvHintEl.style.cssText = 'position:absolute;left:3.5%;top:48%;transform:translateY(-50%);padding:12px 18px;border-radius:10px;background:rgba(8,12,18,.78);border:1px solid rgba(220,225,235,.35);color:#fff;font:600 20px Tahoma,Arial,sans-serif;letter-spacing:0.02em;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none;z-index:175;animation:mani-tv-pulse 1.15s ease-in-out infinite;'
       this.uiRoot.appendChild(this.tvHintEl)
     }
     this.tvHintEl.style.display = this.tvWatched ? 'none' : 'block'
