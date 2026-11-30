@@ -29,7 +29,6 @@ export class SamanNPC {
   private breath = 0
   private lookTimer = 0
   private lookOffset = 0
-  private dialogueBeat = 0
   private weightSide = 1
 
   constructor(x: number, z: number, yaw = Math.PI) {
@@ -116,7 +115,6 @@ export class SamanNPC {
     if (active) {
       this.state = 'dialogue'
       this.stateT = 0
-      this.dialogueBeat = 0
     } else if (this.state === 'dialogue') {
       this.state = 'idle'
     }
@@ -220,7 +218,6 @@ export class SamanNPC {
     } else if (this.state === 'dialogue') {
       // Gesture beats ~1.2, 4.0, 7.2
       const beats = [1.2, 4.0, 7.2]
-      this.dialogueBeat = this.stateT
       let gesture = 0
       for (const b of beats) {
         if (this.stateT > b && this.stateT < b + 0.8) gesture = 1
