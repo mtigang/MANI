@@ -136,26 +136,75 @@ export function updateRealisticTV(tv: THREE.Group | null, video: HTMLVideoElemen
   if (!ctx || !canvas || !texture) return
 
   const w = canvas.width, h = canvas.height
-  const bg = ctx.createLinearGradient(0, 0, 0, h)
-  bg.addColorStop(0, '#111d2a')
-  bg.addColorStop(1, '#05080d')
-  ctx.fillStyle = bg
+  // Iran International news look: dark studio + red/blue brand bar
+  ctx.fillStyle = '#0a0e14'
   ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = '#172536'
-  ctx.fillRect(0, 0, 600, h)
-  ctx.fillStyle = '#d7e2ee'
-  ctx.textAlign = 'center'
-  ctx.font = 'bold 54px Tahoma, sans-serif'
-  ctx.fillText('تصاویر اعتراضات', 300, 250)
-  ctx.fillStyle = '#8fa4b8'
-  ctx.font = '24px Tahoma, sans-serif'
-  ctx.fillText('۱۸ دی ۱۴۰۴', 300, 300)
-  ctx.fillStyle = '#e5edf5'
-  ctx.fillRect(630, 0, 4, h)
+  // Top ticker bar
+  ctx.fillStyle = '#0d1520'
+  ctx.fillRect(0, 0, w, 52)
+  ctx.fillStyle = '#e10600'
+  ctx.fillRect(0, 52, w, 3)
+  ctx.fillStyle = '#1091EC'
+  ctx.fillRect(0, 55, w, 2)
 
-  const videoX = 650, videoW = 324, videoH = 576
+  // Logo (loaded once onto userData)
+  const logo = tv.userData.iiLogo as HTMLImageElement | undefined
+  if (!logo) {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.src = `${import.meta.env.BASE_URL}assets/tv/iran-intl-logo.png`
+    tv.userData.iiLogo = img
+  } else if (logo.complete && logo.naturalWidth > 0) {
+    const lw = 168, lh = 72
+    ctx.drawImage(logo, 18, 8, lw * 0.55, lh * 0.55)
+  } else {
+    // fallback brand blocks matching real logo colors
+    ctx.fillStyle = '#c8102e'
+    ctx.fillRect(16, 12, 70, 28)
+    ctx.fillStyle = '#1091EC'
+    ctx.fillRect(86, 12, 70, 28)
+    ctx.fillStyle = '#fff'
+    ctx.font = 'bold 14px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('ایران', 51, 32)
+    ctx.fillText('IRAN', 121, 32)
+  }
+
+  // LIVE + date 18 Dey 1404
+  ctx.fillStyle = '#e10600'
+  ctx.beginPath()
+  ctx.arc(w - 118, 26, 6, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.fillStyle = '#fff'
+  ctx.font = 'bold 18px "Segoe UI", Tahoma, sans-serif'
+  ctx.textAlign = 'left'
+  ctx.fillText('LIVE', w - 105, 32)
+  ctx.fillStyle = '#9eb0c4'
+  ctx.font = '15px "Segoe UI", Tahoma, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.fillText('پنجشنبه ۱۸ دی ۱۴۰۴  ·  تهران', w - 16, 48)
+
+  // Left panel headline
+  ctx.fillStyle = '#121a24'
+  ctx.fillRect(0, 60, 420, h - 60)
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 36px Tahoma, "Segoe UI", sans-serif'
+  ctx.textAlign = 'center'
+  ctx.fillText('تصاویر اعتراضات', 210, 200)
+  ctx.fillStyle = '#1091EC'
+  ctx.font = '20px Tahoma, sans-serif'
+  ctx.fillText('گزارش ویژه · ایران اینترنشنال', 210, 250)
+  ctx.fillStyle = '#8a9bb0'
+  ctx.font = '18px Tahoma, sans-serif'
+  ctx.fillText('۱۸ دی ۱۴۰۴', 210, 290)
+
+  // Divider
+  ctx.fillStyle = '#1e2a38'
+  ctx.fillRect(420, 60, 6, h - 60)
+
+  const videoX = 430, videoW = w - 430, videoH = h - 60
   ctx.fillStyle = '#000'
-  ctx.fillRect(videoX, 0, videoW, videoH)
+  ctx.fillRect(videoX, 60, videoW, videoH)
   if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
     const sourceRatio = video.videoWidth / video.videoHeight
     const targetRatio = videoW / videoH
@@ -167,12 +216,20 @@ export function updateRealisticTV(tv: THREE.Group | null, video: HTMLVideoElemen
       sh = video.videoWidth / targetRatio
       sy = (video.videoHeight - sh) / 2
     }
-    ctx.drawImage(video, sx, sy, sw, sh, videoX, 0, videoW, videoH)
+    ctx.drawImage(video, sx, sy, sw, sh, videoX, 60, videoW, videoH)
   } else {
-    ctx.fillStyle = '#aab6c4'
-    ctx.font = '22px sans-serif'
-    ctx.fillText('در حال بارگذاری ویدئو…', videoX + videoW / 2, h / 2)
+    ctx.fillStyle = '#8a9bb0'
+    ctx.font = '20px Tahoma, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('در حال بارگذاری ویدئو…', videoX + videoW / 2, 60 + videoH / 2)
   }
+  // Bottom news bar
+  ctx.fillStyle = '#e10600'
+  ctx.fillRect(0, h - 36, w, 36)
+  ctx.fillStyle = '#fff'
+  ctx.font = '16px Tahoma, sans-serif'
+  ctx.textAlign = 'right'
+  ctx.fillText('ایران اینترنشنال  ·  پوشش زنده اعتراضات سراسری', w - 20, h - 14)
   texture.needsUpdate = true
 }
 
