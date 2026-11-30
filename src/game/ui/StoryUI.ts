@@ -21,11 +21,11 @@ export class StoryUI {
           <div class="phone-notch"></div>
           <div class="phone-screen">
             <div class="phone-status">۹:۱۲ &nbsp; ۱۸ دی ۱۴۰۴</div>
-            <div class="phone-chat-header">سامان</div>
+            <div class="phone-chat-header">علی</div>
             <div class="phone-bubble">
               سلام مانی<br/>
-              امروز ساعت ۸ فراخوانه<br/>
-              بیا بریم
+              امروز ساعت ۸ یادت نره<br/>
+              خیابون سلسبیل بچه‌ها هم هستن
             </div>
             <button class="phone-close" type="button">بستن</button>
           </div>
