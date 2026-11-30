@@ -145,7 +145,6 @@ export class WeaponSystem {
     this.recoil = 1
     if (this.muzzleFlash) this.muzzleFlash.intensity = 10
     if (this.flashMesh) (this.flashMesh.material as THREE.MeshBasicMaterial).opacity = 1
-    audio.playGunshot?.()
     audio.playPoliceWarn()
 
     this.raycaster.setFromCamera(this.ndc, camera)
