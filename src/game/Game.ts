@@ -456,7 +456,7 @@ export class Game {
     this.phonePos.set(-4.9, 0.58, -2.6)
 
     this.tvVideo = document.createElement('video')
-    this.tvVideo.src = `${base}AQPmjwmebJhVsoMmAapHX05r4QM6tXI555mys1dTjkXygMlgsS0R11ZW29sPcES.mp4`
+    this.tvVideo.src = `${base}assets/protest-footage.mp4`
     this.tvVideo.crossOrigin = 'anonymous'
     this.tvVideo.preload = 'auto'
     this.tvVideo.loop = true
