@@ -220,14 +220,6 @@ export function createInteractiveWardrobe(scene: THREE.Scene, x: number, z: numb
     doors.push(hinge)
   }
 
-  // A small, non-interactive prop silhouette on the lower shelf.
-  const propBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.12), dark)
-  propBase.position.set(0, 0.91, 0.02)
-  g.add(propBase)
-  const propGrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.1), dark)
-  propGrip.position.set(-0.1, 0.79, 0.02)
-  g.add(propGrip)
-
   g.userData.wardrobeDoors = doors
   g.userData.wardrobeOpen = false
   g.userData.wardrobeTarget = 0
