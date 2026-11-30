@@ -8,7 +8,7 @@ import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject 
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
-import { spawnCharacter } from './systems/CharacterGLB'
+import { createCrowdHumanoid } from './systems/CrowdHumanoid'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
@@ -68,7 +68,7 @@ export class Game {
   private phonePos = new THREE.Vector3(-4.2, 0.72, -3.2)
   private chapterLocked = false
   private vehicles: { mesh: THREE.Group; speed: number; z: number }[] = []
-  private samanPos = new THREE.Vector3(32, 0, 14)
+  private samanPos = new THREE.Vector3(50, 0, 14)
   private endingPlayed = false
   private camShake = 0
   private saman: SamanNPC | null = null
@@ -79,6 +79,9 @@ export class Game {
   private inventoryEl: HTMLDivElement | null = null
   private tvGroup: THREE.Group | null = null
   private tvVideo: HTMLVideoElement | null = null
+  private tvWatched = false
+  private tvCinematic: { elapsed: number; startFov: number; yaw: number; pitch: number } | null = null
+  private tvHintEl: HTMLDivElement | null = null
   private wardrobeGroup: THREE.Group | null = null
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
@@ -154,6 +157,8 @@ export class Game {
 
   private startGame() {
     if (this.orientation.isBlocking()) return
+    this.tvWatched = false
+    this.tvCinematic = null
     this.menu.hide()
     this.settingsPanel.hide()
     this.intro.hide()
@@ -172,6 +177,7 @@ export class Game {
     this.player.sitAt(-4.15, -4.0, 0.35)
     this.player.setGroundY(0)
     this.showStandHint()
+    this.showTVHint()
     story.startChapter()
     // Phone on nightstand – open after short delay once standing, or allow E near phone
     saveSystem.save({
@@ -324,6 +330,55 @@ export class Game {
 
   private hideStandHint() {
     if (this.standHint) this.standHint.style.display = 'none'
+  }
+
+  private showTVHint() {
+    if (!this.tvHintEl) {
+      const style = document.createElement('style')
+      style.textContent = '@keyframes mani-tv-pulse { 0%,100% { opacity:1; transform:translateY(-50%) scale(1) } 50% { opacity:.28; transform:translateY(-50%) scale(.985) } }'
+      document.head.appendChild(style)
+      this.tvHintEl = document.createElement('div')
+      this.tvHintEl.textContent = 'تلویزیون را روشن کنید'
+      this.tvHintEl.style.cssText = 'position:absolute;left:3.5%;top:48%;transform:translateY(-50%);padding:12px 18px;border-radius:10px;background:rgba(8,12,18,.78);border:1px solid rgba(220,225,235,.35);color:#fff;font:600 16px Tahoma,sans-serif;pointer-events:none;z-index:175;animation:mani-tv-pulse 1.15s ease-in-out infinite;'
+      this.uiRoot.appendChild(this.tvHintEl)
+    }
+    this.tvHintEl.style.display = this.tvWatched ? 'none' : 'block'
+  }
+
+  private beginTVCinematic() {
+    if (this.tvWatched || this.tvCinematic || !this.tvGroup) return
+    this.input.setEnabled(false)
+    this.player.velocity.set(0, 0, 0)
+    this.hud.hide()
+    this.hideInteractHint()
+    this.tvCinematic = { elapsed: 0, startFov: this.camera.fov, yaw: this.player.yaw, pitch: this.player.pitch }
+  }
+
+  private updateTVCinematic(dt: number) {
+    const scene = this.tvCinematic
+    if (!scene || !this.tvGroup) return
+    scene.elapsed += dt
+    const screen = this.tvGroup.userData.tvScreen as THREE.Object3D | undefined
+    const target = new THREE.Vector3()
+    if (screen) screen.getWorldPosition(target)
+    else target.copy(this.tvGroup.position).add(new THREE.Vector3(0, 1.35, 0))
+    const zoom = THREE.MathUtils.smoothstep(scene.elapsed, 0, 1.1)
+    this.camera.fov = THREE.MathUtils.lerp(scene.startFov, 43, zoom)
+    this.camera.updateProjectionMatrix()
+    this.camera.lookAt(target)
+    if (scene.elapsed >= 8) {
+      this.tvWatched = true
+      this.tvCinematic = null
+      this.camera.fov = scene.startFov
+      this.camera.updateProjectionMatrix()
+      this.player.yaw = scene.yaw
+      this.player.pitch = scene.pitch
+      this.player.applyToCamera(this.camera)
+      this.input.setEnabled(true)
+      this.hud.show()
+      if (this.tvHintEl) this.tvHintEl.style.display = 'none'
+      this.storyUI.showSubtitle('حالا می‌توانی از خانه خارج شوی.', 2600)
+    }
   }
 
   async init() {
@@ -551,25 +606,32 @@ export class Game {
     await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
     await load('floorLamp', 4.0, 3.0, 0, 1.7)
-    // Kitchen strip
-    // Compact L-shaped kitchen: appliances face the room, not the wall.
-    await load('sink', -2.75, 4.65, Math.PI, 1.0)
-    this.addCollider(-2.75, 4.65, 0.9, 0.45)
-    await load('cooker', -4.15, 4.65, Math.PI, 1.0)
-    this.addCollider(-4.15, 4.65, 0.5, 0.45)
-    await load('baseCabinet', -5.25, 4.65, Math.PI, 1.0)
-    this.addCollider(-5.25, 4.65, 0.5, 0.4)
+    // Wall-backed appliance run: fridge, sink, cooker and one cabinet share
+    // the same rear line. Their collision footprints meet the wall so there is
+    // no walkable gap behind them.
+    const backZ = 5.48
+    await load('fridge', -0.15, backZ, Math.PI, 1.9)
+    this.addCollider(-0.15, 5.58, 0.62, 0.48)
+    await load('sink', -1.62, backZ, Math.PI, 1.0)
+    this.addCollider(-1.62, 5.58, 0.72, 0.48)
+    await load('cooker', -3.08, backZ, Math.PI, 1.0)
+    this.addCollider(-3.08, 5.58, 0.62, 0.48)
+    await load('baseCabinet', -4.48, backZ, Math.PI, 1.0)
+    this.addCollider(-4.48, 5.58, 0.62, 0.48)
+
+    // A compact aisle, then a second forward-facing row made ONLY of cabinets.
+    for (const x of [-4.0, -2.65, -1.3]) {
+      await load('baseCabinet', x, 3.72, Math.PI, 0.98)
+      this.addCollider(x, 3.72, 0.59, 0.43)
+    }
     try {
       const wc = await loadModel(MODELS.wallCabinet)
       wc.rotation.y = Math.PI
-      wc.position.set(-4.1, 0, 4.5)
+      wc.position.set(-2.55, 0, 5.22)
       groundToFloor(wc, 0.55)
-      wc.position.y = 1.45
+      wc.position.y = 1.62
       this.scene.add(wc)
     } catch (e) { console.warn('wallCabinet', e) }
-    // Fridge door faces into the kitchen / room for natural access.
-    await load('fridge', -1.35, 4.45, Math.PI, 1.9)
-    this.addCollider(-1.35, 4.45, 0.5, 0.5)
   }
 
   private async createCorridorAndStairs() {
@@ -778,11 +840,11 @@ export class Game {
 
     this.streamer.register({
       id: 'crowd_east',
-      cx: 32,
+      cx: 48,
       cz: 14,
-      radius: 12,
+      radius: 16,
       build: async (group, chunkColliders) => {
-        await self.buildCrowdInto(group, 32, 14, chunkColliders)
+        await self.buildCrowdInto(group, 48, 14, chunkColliders)
       }
     })
 
@@ -805,7 +867,7 @@ export class Game {
 
   private async buildCrowdInto(group: THREE.Group, cx: number, cz: number, chunkColliders: AABB[]) {
     const plaza = new THREE.Mesh(
-      new THREE.PlaneGeometry(22, 16),
+      new THREE.PlaneGeometry(26, 18),
       new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.88 })
     )
     plaza.rotation.x = -Math.PI / 2
@@ -824,8 +886,7 @@ export class Game {
     const rnd = mulberry32(1404)
     const samanX = this.samanPos.x
     const samanZ = this.samanPos.z
-    const people: Promise<THREE.Group | null>[] = []
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       let px = 0
       let pz = 0
       for (let tries = 0; tries < 20; tries++) {
@@ -835,16 +896,15 @@ export class Game {
         const dz = pz - samanZ
         if (dx * dx + dz * dz >= 2.2 * 2.2) break
       }
-      people.push(spawnCharacter(group, px, pz, rnd() * Math.PI * 2, i + 2, 1.7))
+      createCrowdHumanoid(group, px, pz, rnd() * Math.PI * 2, i)
     }
-    await Promise.all(people)
   }
 
   private createWorldBounds() {
     // Soft outer limits – RIGHT open to crowd, LEFT blocked past police
     const walls: Array<[number, number, number, number]> = [
       [-28, 14, 2.0, 12],  // past police on left (soft stop)
-      [48, 14, 2.0, 20],   // far past crowd on right
+      [68, 14, 2.0, 22],   // far past crowd on right
       [0, 32, 55, 1.5],    // behind north buildings
       [0, -10, 25, 1.5],   // behind house
     ]
@@ -920,38 +980,27 @@ export class Game {
 
 
   private onPoliceFail() {
-    this.camShake = 2.2
-    // Stylized shot flash
-    const flash = document.createElement('div')
-    flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0.85;z-index:280;pointer-events:none'
-    this.uiRoot.appendChild(flash)
-    setTimeout(() => { flash.style.transition='opacity 0.35s'; flash.style.opacity='0' }, 40)
-    setTimeout(() => flash.remove(), 400)
-    audio.playPoliceWarn()
-    this.storyUI.showSubtitle('شلیک! باید برگردم...', 2200)
     this.input.setEnabled(false)
+    this.player.pitch = -0.65
+    this.player.applyToCamera(this.camera)
     this.hidePoliceHint()
-    const startExp = this.renderer.toneMappingExposure
-    let fade = 0
-    const fadeIn = () => {
-      fade += 0.05
-      this.renderer.toneMappingExposure = Math.max(0.05, startExp * (1 - fade))
-      if (fade < 1) {
-        requestAnimationFrame(fadeIn)
-      } else {
-        this.player.position.set(-2.5, 1.6, -2.0)
-        this.player.yaw = 0
-        this.player.pitch = 0
-        this.player.velocity.set(0, 0, 0)
-        this.player.sitting = false
-        this.renderer.toneMappingExposure = startExp
-        this.camShake = 0
-        setTimeout(() => {
-          if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
-        }, 400)
-      }
-    }
-    fadeIn()
+    this.storyUI.showSubtitle('نیروها به سمت مانی هجوم آوردند؛ تصویر برای لحظه‌ای قطع می‌شود...', 2200)
+    const overlay = document.createElement('div')
+    overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:280;pointer-events:none;transition:opacity .55s ease'
+    this.uiRoot.appendChild(overlay)
+    requestAnimationFrame(() => { overlay.style.opacity = '1' })
+    setTimeout(() => {
+      this.player.position.set(-2.5, 1.6, -2.0)
+      this.player.yaw = 0
+      this.player.pitch = 0
+      this.player.velocity.set(0, 0, 0)
+      this.player.sitting = false
+      this.player.applyToCamera(this.camera)
+      this.camShake = 0
+      overlay.style.opacity = '0'
+      setTimeout(() => overlay.remove(), 600)
+      if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
+    }, 850)
   }
 
 
@@ -974,6 +1023,7 @@ export class Game {
     } else {
       this.tvVideo.pause()
     }
+    if (powered && !this.tvWatched) this.beginTVCinematic()
     audio.playClick()
   }
 
@@ -1221,12 +1271,7 @@ export class Game {
           this.hideStandHint()
           audio.playStand()
           // Prompt to check phone
-          setTimeout(() => {
-            if (!story.flags.phoneSeen) {
-              this.input.setUiMode(true)
-              this.storyUI.showPhone()
-            }
-          }, 800)
+          this.showTVHint()
         }
       } else {
         resolveAABB(this.player.position, this.playerRadius, this.colliders)
@@ -1245,7 +1290,9 @@ export class Game {
               this.input.setUiMode(true)
               this.storyUI.showPhone()
             }
-        } else if (this.door.canInteract(this.player.position)) {
+        } else if (this.door.canInteract(this.player.position) && !this.tvWatched) {
+          this.showInteractHint('اول فیلم تلویزیون را تماشا کن')
+        } else if (this.door.canInteract(this.player.position) && this.tvWatched) {
           const label = this.door.isOpened ? 'E  ·  بستن در' : 'E  ·  باز کردن در'
           this.showInteractHint(label)
           if (this.input.consumeInteract()) { this.door.toggle(); audio.playDoor() }
@@ -1307,6 +1354,7 @@ export class Game {
 
       // Camera shake from shot
       this.player.applyToCamera(this.camera)
+      if (this.tvCinematic) this.updateTVCinematic(dt)
       if (this.camShake > 0) {
         this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.15
         this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.1
