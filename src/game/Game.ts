@@ -173,6 +173,9 @@ export class Game {
     // Phone on nightstand – open after short delay once standing, or allow E near phone
     saveSystem.save({
       checkpoint: 'start',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
       position: { x: -3.8, y: 1.05, z: -3.7 },
       yaw: Math.PI * 0.15,
       completed: { introSeen: true, leftHouse: false, reachedStreet: false }
@@ -201,6 +204,7 @@ export class Game {
     this.settingsPanel.hide()
     this.intro.hide()
     this.hidePauseOverlay()
+    story.restore(s.stage, s.objective, s.flags)
     if (s.checkpoint === 'chapter1_end') {
       this.state = 'playing'
       this.chapterLocked = true
@@ -953,6 +957,9 @@ export class Game {
     story.onMeetSaman()
     saveSystem.save({
       checkpoint: 'chapter1_end',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
       position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z },
       yaw: this.player.yaw,
       completed: { introSeen: true, leftHouse: true, reachedStreet: true }
@@ -1233,6 +1240,9 @@ export class Game {
         this.leftHouseSaved = true
         saveSystem.save({
           checkpoint: 'left_house',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
           position: { x: px, y: this.player.position.y, z: pz },
           yaw: this.player.yaw,
           completed: { introSeen: true, leftHouse: true, reachedStreet: false }
@@ -1242,6 +1252,9 @@ export class Game {
         this.streetSaved = true
         saveSystem.save({
           checkpoint: 'street',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
           position: { x: px, y: this.player.position.y, z: pz },
           yaw: this.player.yaw,
           completed: { introSeen: true, leftHouse: true, reachedStreet: true }
