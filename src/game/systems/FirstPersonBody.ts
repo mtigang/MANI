@@ -42,6 +42,11 @@ export class FirstPersonBody {
     camera.add(this.group)
   }
 
+  /** Hide the empty right hand while the pistol viewmodel is up. */
+  setArmed(armed: boolean) {
+    this.rightArm.visible = !armed
+  }
+
   update(dt: number, moving: boolean, running: boolean) {
     if (moving) {
       this.bob += dt * (running ? 12 : 8)

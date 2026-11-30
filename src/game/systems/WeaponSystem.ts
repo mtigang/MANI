@@ -4,7 +4,7 @@ import { audio } from '../core/AudioManager'
 
 /** Muzzle position in the pistol's local space (barrel points toward -Z). */
 const MUZZLE_LOCAL = new THREE.Vector3(0, 0.048, -0.194)
-const VIEW_POS = new THREE.Vector3(0.17, -0.15, -0.3)
+const VIEW_POS = new THREE.Vector3(0.24, -0.2, -0.48)
 const VIEW_YAW = 0.05
 const SLIDE_TRAVEL = 0.022
 const SLIDE_TIME = 0.11
@@ -172,9 +172,20 @@ export class WeaponSystem {
     this.camera = camera
     if (!this.hasWeapon || this.viewModel) return
     const gun = createGlockModel()
-    gun.scale.setScalar(1.25)
+    gun.scale.setScalar(2.35)
     gun.position.copy(VIEW_POS)
-    gun.rotation.set(0, VIEW_YAW, 0)
+    gun.rotation.set(0.02, VIEW_YAW, 0)
+    gun.frustumCulled = false
+    gun.renderOrder = 20
+    gun.traverse((o) => {
+      o.frustumCulled = false
+      const m = o as THREE.Mesh
+      if (m.isMesh) {
+        m.renderOrder = 20
+        m.castShadow = false
+        m.receiveShadow = false
+      }
+    })
     camera.add(gun)
     this.viewModel = gun
 

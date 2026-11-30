@@ -90,6 +90,8 @@ export class Game {
   private weaponSys = new WeaponSystem()
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
+  private fpsAccum = 0
+  private fpsFrames = 0
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -109,7 +111,9 @@ export class Game {
     this.scene.background = new THREE.Color(0x12122a)
     this.scene.fog = new THREE.FogExp2(0x12122a, 0.022)
 
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 80)
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 80)
+    // Viewmodels (arms, pistol) are children of the camera and only render if the camera is in the scene.
+    this.scene.add(this.camera)
 
     this.input = new InputManager(canvas)
     this.player = new PlayerController(this.input)
@@ -153,6 +157,31 @@ export class Game {
     this.hideStandHint()
     this.menu.show()
     this.input.setEnabled(false)
+  }
+
+  private setLoadingText(text: string) {
+    const el = document.querySelector('#loading-screen p')
+    if (el) el.textContent = text
+  }
+
+  /** Heavy outdoor content. Does not block the loading screen. */
+  private async loadOutdoor() {
+    try {
+      await Promise.all([
+        this.createStreet(),
+        this.createPoliceBlockade(),
+        this.spawnVehicles()
+      ])
+      this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
+      await this.saman.loadGlb(this.scene)
+      this.colliders.push({
+        minX: this.samanPos.x - 0.4, maxX: this.samanPos.x + 0.4,
+        minZ: this.samanPos.z - 0.4, maxZ: this.samanPos.z + 0.4
+      })
+      void this.streamer?.warm(this.player.position)
+    } catch (e) {
+      console.warn('Outdoor load failed', e)
+    }
   }
 
   private goToSettings() {
@@ -409,22 +438,15 @@ export class Game {
     const hemi = new THREE.HemisphereLight(0x8aa0c0, 0x4a4038, 0.85)
     this.scene.add(hemi)
 
+    this.setLoadingText('در حال آماده کردن خانه…')
     await this.createRoom()
-    await this.createStreet()
-    await this.createPoliceBlockade()
-    await this.spawnVehicles()
     this.createStars()
     this.createWorldBounds()
     this.setupWorldStreaming()
-
     this.player.position.set(0, 1.6, 1.2)
-    void this.streamer!.warm(this.player.position) // non-blocking outdoor chunks
-    this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
-    await this.saman.loadGlb(this.scene)
-    this.colliders.push({
-      minX: this.samanPos.x - 0.4, maxX: this.samanPos.x + 0.4,
-      minZ: this.samanPos.z - 0.4, maxZ: this.samanPos.z + 0.4
-    })
+    // Street, police and crowd stream in after the menu is up so the loader does not wait on them.
+    this.setLoadingText('ورود به بازی…')
+    void this.loadOutdoor()
     if (import.meta.env.DEV) {
       ;(window as unknown as { __reach?: () => unknown }).__reach = () => this.devReachability()
     }
@@ -520,7 +542,7 @@ export class Game {
     this.tvVideo = document.createElement('video')
     this.tvVideo.src = `${base}assets/protest-footage.mp4`
     this.tvVideo.crossOrigin = 'anonymous'
-    this.tvVideo.preload = 'auto'
+    this.tvVideo.preload = 'none'
     this.tvVideo.loop = true
     this.tvVideo.playsInline = true
     this.tvVideo.muted = false
@@ -581,28 +603,27 @@ export class Game {
         return null
       }
     }
-    // Living room – sofas face center table
-    await load('sofa', 0, 2.5, Math.PI, 1.05)
-    this.addCollider(0, 2.5, 1.3, 0.6)
-    await load('sofa', 0, -1.8, 0, 1.05)
-    this.addCollider(0, -1.8, 1.3, 0.6)
-    await load('sofa', 2.5, 0.3, -Math.PI / 2, 1.05)
-    this.addCollider(2.5, 0.3, 0.6, 1.3)
-    await load('sofa', -2.5, 0.3, Math.PI / 2, 1.05)
-    this.addCollider(-2.5, 0.3, 0.6, 1.3)
-    await load('coffeeTable', 0, 0.3, 0, 0.45)
-    this.addCollider(0, 0.3, 0.75, 0.5)
-    // Bedroom corner
-    // Bed shifted tightly into the bedroom corner against the two walls.
-    await load('bed', -4.45, -4.55, Math.PI / 2, 1.35)
-    this.addCollider(-4.45, -4.55, 1.35, 1.15)
     this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
-    await this.weaponSys.placeInWardrobe(this.wardrobeGroup)
     this.addCollider(-5.2, -0.65, 0.48, 0.82)
-    await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
+    await Promise.all([
+      load('sofa', 0, 2.5, Math.PI, 1.05),
+      load('sofa', 0, -1.8, 0, 1.05),
+      load('sofa', 2.5, 0.3, -Math.PI / 2, 1.05),
+      load('sofa', -2.5, 0.3, Math.PI / 2, 1.05),
+      load('coffeeTable', 0, 0.3, 0, 0.45),
+      load('bed', -4.45, -4.55, Math.PI / 2, 1.35),
+      load('chair', 4.2, 1.5, -Math.PI / 3, 1.0),
+      load('floorLamp', 4.0, 3.0, 0, 1.7),
+      this.weaponSys.placeInWardrobe(this.wardrobeGroup),
+      buildKitchen(this.scene, this.colliders)
+    ])
+    this.addCollider(0, 2.5, 1.3, 0.6)
+    this.addCollider(0, -1.8, 1.3, 0.6)
+    this.addCollider(2.5, 0.3, 0.6, 1.3)
+    this.addCollider(-2.5, 0.3, 0.6, 1.3)
+    this.addCollider(0, 0.3, 0.75, 0.5)
+    this.addCollider(-4.45, -4.55, 1.35, 1.15)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
-    await load('floorLamp', 4.0, 3.0, 0, 1.7)
-    await buildKitchen(this.scene, this.colliders)
 
   }
 
@@ -642,8 +663,10 @@ export class Game {
     this.scene.add(yard)
 
     // Neighbor building to the RIGHT of house – off the street path
-    await addDetailedBuilding(this.scene, this.colliders, 10.5, -1.5, 6, 7, 2, 2)
-    await addDetailedBuilding(this.scene, this.colliders, -10.5, -1.5, 6, 7, 3, 4)
+    await Promise.all([
+      addDetailedBuilding(this.scene, this.colliders, 10.5, -1.5, 6, 7, 2, 2),
+      addDetailedBuilding(this.scene, this.colliders, -10.5, -1.5, 6, 7, 3, 4)
+    ])
     // Metal gate on side, not in street
     const metal = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.6, roughness: 0.35 })
     this.addBox(6.2, 1.1, 4.5, 0.1, 2.2, 2.2, metal)
@@ -747,9 +770,11 @@ export class Game {
       }
     }
     // Parked cars stay outside the fire-truck's travel lane.
-    await place('sedan', -8, 19.2, Math.PI * 0.5)
-    await place('taxi', 10, 10.6, -Math.PI * 0.5)
-    await place('suv', 22, 19.2, Math.PI * 0.5)
+    await Promise.all([
+      place('sedan', -8, 19.2, Math.PI * 0.5),
+      place('taxi', 10, 10.6, -Math.PI * 0.5),
+      place('suv', 22, 19.2, Math.PI * 0.5)
+    ])
   }
 
   private async createPoliceBlockade() {
@@ -1206,6 +1231,13 @@ export class Game {
     requestAnimationFrame(this.animate)
     if (this.renderingPaused) return
     const dt = Math.min(this.clock.getDelta(), 0.05)
+    this.fpsAccum += dt
+    this.fpsFrames++
+    if (this.fpsAccum >= 0.3) {
+      this.hud.setFps(Math.round(this.fpsFrames / this.fpsAccum))
+      this.fpsAccum = 0
+      this.fpsFrames = 0
+    }
     updateRealisticTV(this.tvGroup, this.tvVideo)
     updateInteractiveWardrobe(this.wardrobeGroup, dt)
     if (this.ending) this.updateEnding(dt)
@@ -1345,7 +1377,8 @@ export class Game {
       // FP body
       if (!this.fpBody) this.fpBody = new FirstPersonBody(this.camera)
       this.fpBody.update(dt, this.player.isMoving, this.player.isRunning)
-      void this.weaponSys.ensureViewModel(this.camera)
+      this.fpBody.setArmed(this.weaponSys.isEquipped)
+      this.weaponSys.ensureViewModel(this.camera)
       this.weaponSys.update(dt)
       // Free fire when armed + pointer locked (or mobile)
       if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
