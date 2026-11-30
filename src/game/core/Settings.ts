@@ -1,3 +1,5 @@
+import { detectDevice } from './Device'
+
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra'
 
 export interface GameSettings {
@@ -33,11 +35,27 @@ export class SettingsManager {
   private load(): GameSettings {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
-      if (!raw) return { ...DEFAULTS }
+      if (!raw) {
+        return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
+      }
       const parsed = JSON.parse(raw) as Partial<GameSettings>
-      return { ...DEFAULTS, ...parsed }
+      const quality: GraphicsQuality[] = ['low', 'medium', 'high', 'ultra']
+      const numberInRange = (value: unknown, fallback: number, min: number, max: number) =>
+        typeof value === 'number' && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback
+      return {
+        ...DEFAULTS,
+        masterVolume: numberInRange(parsed.masterVolume, DEFAULTS.masterVolume, 0, 1),
+        musicVolume: numberInRange(parsed.musicVolume, DEFAULTS.musicVolume, 0, 1),
+        sfxVolume: numberInRange(parsed.sfxVolume, DEFAULTS.sfxVolume, 0, 1),
+        graphicsQuality: quality.includes(parsed.graphicsQuality as GraphicsQuality)
+          ? parsed.graphicsQuality as GraphicsQuality
+          : (detectDevice() === 'mobile' ? 'medium' : DEFAULTS.graphicsQuality),
+        mouseSensitivity: numberInRange(parsed.mouseSensitivity, DEFAULTS.mouseSensitivity, 0.3, 2.5),
+        touchSensitivity: numberInRange(parsed.touchSensitivity, DEFAULTS.touchSensitivity, 0.3, 2.5),
+        fullscreen: typeof parsed.fullscreen === 'boolean' ? parsed.fullscreen : false
+      }
     } catch {
-      return { ...DEFAULTS }
+      return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
     }
   }
 
@@ -66,7 +84,7 @@ export class SettingsManager {
   }
 
   reset() {
-    this.settings = { ...DEFAULTS }
+    this.settings = { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
     this.save()
     this.notify()
   }
@@ -84,24 +102,25 @@ export class SettingsManager {
   applyToRenderer(renderer: import('three').WebGLRenderer) {
     const q = this.settings.graphicsQuality
     const dpr = window.devicePixelRatio || 1
+    const mobile = detectDevice() === 'mobile'
     switch (q) {
       case 'low':
-        renderer.setPixelRatio(Math.min(dpr, 1))
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.9 : 1))
         renderer.shadowMap.enabled = false
         break
       case 'medium':
-        renderer.setPixelRatio(Math.min(dpr, 1.25))
-        renderer.shadowMap.enabled = true
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.0 : 1.25))
+        renderer.shadowMap.enabled = !mobile
         renderer.shadowMap.type = 1 // PCF
         break
       case 'high':
-        renderer.setPixelRatio(Math.min(dpr, 1.75))
-        renderer.shadowMap.enabled = true
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.2 : 1.75))
+        renderer.shadowMap.enabled = !mobile
         renderer.shadowMap.type = 2 // PCFSoft
         break
       case 'ultra':
-        renderer.setPixelRatio(Math.min(dpr, 2))
-        renderer.shadowMap.enabled = true
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.35 : 2))
+        renderer.shadowMap.enabled = !mobile
         renderer.shadowMap.type = 2
         break
     }

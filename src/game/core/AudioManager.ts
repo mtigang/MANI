@@ -43,6 +43,27 @@ export class AudioManager {
     if (this.ctx?.state === 'suspended') await this.ctx.resume()
   }
 
+  /** Keep Web Audio's listener aligned with the first-person camera. */
+  updateListener(x: number, y: number, z: number, yaw: number, pitch: number) {
+    this.ensure()
+    if (!this.ctx) return
+    const listener = this.ctx.listener
+    const t = this.ctx.currentTime
+    const forwardX = -Math.sin(yaw) * Math.cos(pitch)
+    const forwardY = Math.sin(pitch)
+    const forwardZ = -Math.cos(yaw) * Math.cos(pitch)
+    const set = (param: AudioParam, value: number) => param.setTargetAtTime(value, t, 0.035)
+    set(listener.positionX, x)
+    set(listener.positionY, y)
+    set(listener.positionZ, z)
+    set(listener.forwardX, forwardX)
+    set(listener.forwardY, forwardY)
+    set(listener.forwardZ, forwardZ)
+    set(listener.upX, 0)
+    set(listener.upY, 1)
+    set(listener.upZ, 0)
+  }
+
   async startAmbient() {
     await this.resume()
     if (!this.ctx || !this.musicGain || this.ambientStarted) return

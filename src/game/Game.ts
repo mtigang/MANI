@@ -173,6 +173,9 @@ export class Game {
     // Phone on nightstand – open after short delay once standing, or allow E near phone
     saveSystem.save({
       checkpoint: 'start',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
       position: { x: -3.8, y: 1.05, z: -3.7 },
       yaw: Math.PI * 0.15,
       completed: { introSeen: true, leftHouse: false, reachedStreet: false }
@@ -201,6 +204,7 @@ export class Game {
     this.settingsPanel.hide()
     this.intro.hide()
     this.hidePauseOverlay()
+    story.restore(s.stage, s.objective, s.flags)
     if (s.checkpoint === 'chapter1_end') {
       this.state = 'playing'
       this.chapterLocked = true
@@ -654,9 +658,13 @@ export class Game {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat)
         bulb.position.set(x + side * 0.65, 4.8, z)
         this.scene.add(bulb)
-        const pl = new THREE.PointLight(0xffe2b0, 1.7, 14, 1.45)
-        pl.position.set(x + side * 0.65, 4.7, z)
-        this.scene.add(pl)
+        // Keep only a sparse set of real lights; emissive bulbs provide the
+        // visible lamp glow without compiling dozens of dynamic point lights.
+        if (this.device !== 'mobile' && side === 1 && Math.abs(x) % 12 === 0) {
+          const pl = new THREE.PointLight(0xffe2b0, 1.25, 12, 1.5)
+          pl.position.set(x + side * 0.65, 4.7, z)
+          this.scene.add(pl)
+        }
       }
     }
 
@@ -722,7 +730,7 @@ export class Game {
 
 
   private setupWorldStreaming() {
-    this.streamer = new WorldStreamer(this.scene)
+    this.streamer = new WorldStreamer(this.scene, this.colliders)
     const self = this
 
     this.streamer.register({
@@ -730,12 +738,12 @@ export class Game {
       cx: 22,
       cz: 14,
       radius: 14,
-      build: async (group) => {
+      build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = 4; i <= 9; i++) {
           const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i))
-          jobs.push(addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2))
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2))
         }
         await Promise.all(jobs)
       }
@@ -746,8 +754,8 @@ export class Game {
       cx: 32,
       cz: 14,
       radius: 12,
-      build: async (group) => {
-        await self.buildCrowdInto(group, 32, 14)
+      build: async (group, chunkColliders) => {
+        await self.buildCrowdInto(group, 32, 14, chunkColliders)
       }
     })
 
@@ -756,19 +764,19 @@ export class Game {
       cx: -22,
       cz: 14,
       radius: 12,
-      build: async (group) => {
+      build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = -6; i <= -4; i++) {
           const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, self.colliders, x, 24.5, 5.2, 6.5, 3, i + 10))
-          jobs.push(addDetailedBuilding(group, self.colliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12))
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 24.5, 5.2, 6.5, 3, i + 10))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12))
         }
         await Promise.all(jobs)
       }
     })
   }
 
-  private async buildCrowdInto(group: THREE.Group, cx: number, cz: number) {
+  private async buildCrowdInto(group: THREE.Group, cx: number, cz: number, chunkColliders: AABB[]) {
     const plaza = new THREE.Mesh(
       new THREE.PlaneGeometry(22, 16),
       new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.88 })
@@ -782,7 +790,7 @@ export class Game {
     const bJobs: Promise<void>[] = []
     for (let i = 0; i < 4; i++) {
       const bx = cx - 8 + i * 5.2
-      bJobs.push(addDetailedBuilding(group, this.colliders, bx, cz - 14, 4.5, 4, 3, i + 7))
+      bJobs.push(addDetailedBuilding(group, chunkColliders, bx, cz - 14, 4.5, 4, 3, i + 7))
     }
     await Promise.all(bJobs)
 
@@ -952,7 +960,10 @@ export class Game {
     this.hideInteractHint()
     story.onMeetSaman()
     saveSystem.save({
-      checkpoint: 'chapter1_end',
+      checkpoint: 'street',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
       position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z },
       yaw: this.player.yaw,
       completed: { introSeen: true, leftHouse: true, reachedStreet: true }
@@ -1020,6 +1031,15 @@ export class Game {
     if (t >= 11.6 && this.ending.phase < 5) {
       this.ending.phase = 5
       story.endChapter()
+      saveSystem.save({
+        checkpoint: 'chapter1_end',
+        position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z },
+        yaw: this.player.yaw,
+        completed: { introSeen: true, leftHouse: true, reachedStreet: true },
+        stage: story.stage,
+        objective: story.objective,
+        flags: { ...story.flags }
+      })
       this.storyUI.showChapterEnd()
       this.ending = null
     }
@@ -1138,6 +1158,10 @@ export class Game {
         this.player.update(dt)
       }
 
+      audio.updateListener(
+        this.player.position.x, this.player.position.y, this.player.position.z,
+        this.player.yaw, this.player.pitch
+      )
       const surface = this.getFootSurface()
       audio.updateFootsteps(dt, this.player.isMoving && !this.player.sitting, this.player.isRunning, surface)
 
@@ -1233,6 +1257,9 @@ export class Game {
         this.leftHouseSaved = true
         saveSystem.save({
           checkpoint: 'left_house',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
           position: { x: px, y: this.player.position.y, z: pz },
           yaw: this.player.yaw,
           completed: { introSeen: true, leftHouse: true, reachedStreet: false }
@@ -1242,6 +1269,9 @@ export class Game {
         this.streetSaved = true
         saveSystem.save({
           checkpoint: 'street',
+      stage: story.stage,
+      objective: story.objective,
+      flags: { ...story.flags },
           position: { x: px, y: this.player.position.y, z: pz },
           yaw: this.player.yaw,
           completed: { introSeen: true, leftHouse: true, reachedStreet: true }
@@ -1281,6 +1311,8 @@ export class Game {
     this.orientation.destroy()
     this.storyUI?.destroy()
     this.introVideo.destroy()
+    this.input.destroy()
+    this.streamer?.destroy()
     this.hidePauseOverlay()
     this.hideInteractHint()
     this.hideStandHint()

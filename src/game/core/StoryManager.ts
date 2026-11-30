@@ -38,6 +38,23 @@ export class StoryManager {
     this.listeners.push(fn)
   }
 
+  restore(stage: StoryStage, objective: ObjectiveId, flags: Partial<typeof this.flags>) {
+    this.stage = stage
+    this.objective = objective
+    this.flags = {
+      phoneSeen: false,
+      innerVoicePlayed: false,
+      leftRoom: false,
+      leftBuilding: false,
+      policeWarned: false,
+      policeShot: false,
+      samanMsgShown: false,
+      chapterEnded: false,
+      ...flags
+    }
+    this.emit()
+  }
+
   private emit() {
     this.listeners.forEach(fn => fn(this.stage, this.objective))
   }
@@ -98,25 +115,27 @@ export class StoryManager {
   }
 
   onEnteredStreet() {
+    if (['street_choice', 'approach_police', 'go_right', 'near_crowd', 'meet_saman', 'chapter_end'].includes(this.stage)) return
     this.stage = 'street_choice'
     this.objective = 'go_right'
     this.emit()
   }
 
   onNearPolice() {
+    if (this.stage !== 'street_choice') return
     this.stage = 'approach_police'
     this.emit()
   }
 
   onGoRightPath() {
+    if (['go_right', 'near_crowd', 'meet_saman', 'chapter_end'].includes(this.stage)) return
     this.stage = 'go_right'
-    if (!this.flags.samanMsgShown) {
-      this.flags.samanMsgShown = true
-    }
+    if (!this.flags.samanMsgShown) this.flags.samanMsgShown = true
     this.emit()
   }
 
   onNearCrowd() {
+    if (['near_crowd', 'meet_saman', 'chapter_end'].includes(this.stage)) return
     this.stage = 'near_crowd'
     this.objective = 'find_saman'
     this.emit()

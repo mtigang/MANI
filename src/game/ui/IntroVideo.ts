@@ -73,8 +73,8 @@ export class IntroVideo {
     if (this.finished) return
     this.finished = true
     this.video.pause()
-    this.video.removeAttribute('src')
-    this.video.load() // release decode resources
+    // Keep the source attached so Start New Game can replay the intro.
+    try { this.video.currentTime = 0 } catch { /* metadata may not be ready */ }
     this.root.classList.add('hidden')
     this.onEnded()
   }
