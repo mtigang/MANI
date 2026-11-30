@@ -8,7 +8,7 @@ import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject 
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
-import { createCrowdHumanoid } from './systems/CrowdHumanoid'
+import { createCrowdHumanoid, updateCrowdHumanoid } from './systems/CrowdHumanoid'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
@@ -141,6 +141,7 @@ export class Game {
 
   private goToMenu() {
     this.state = 'menu'
+    audio.playMenuMusic()
     this.intro.hide()
     this.settingsPanel.hide()
     this.hud.hide()
@@ -158,6 +159,7 @@ export class Game {
   }
 
   private startGame() {
+    audio.stopMenuMusic()
     if (this.orientation.isBlocking()) return
     this.tvWatched = false
     this.tvCinematic = null
@@ -341,7 +343,7 @@ export class Game {
       document.head.appendChild(style)
       this.tvHintEl = document.createElement('div')
       this.tvHintEl.textContent = 'تلویزیون را روشن کنید'
-      this.tvHintEl.style.cssText = 'position:absolute;left:3.5%;top:48%;transform:translateY(-50%);padding:12px 18px;border-radius:10px;background:rgba(8,12,18,.78);border:1px solid rgba(220,225,235,.35);color:#fff;font:600 16px Tahoma,sans-serif;pointer-events:none;z-index:175;animation:mani-tv-pulse 1.15s ease-in-out infinite;'
+      this.tvHintEl.style.cssText = 'position:absolute;left:3.5%;top:48%;transform:translateY(-50%);padding:12px 18px;border-radius:10px;background:rgba(8,12,18,.78);border:1px solid rgba(220,225,235,.35);color:#fff;font:600 20px 'Segoe UI',Tahoma,sans-serif;letter-spacing:0.02em;text-shadow:0 2px 12px rgba(0,0,0,.55);pointer-events:none;z-index:175;animation:mani-tv-pulse 1.15s ease-in-out infinite;'
       this.uiRoot.appendChild(this.tvHintEl)
     }
     this.tvHintEl.style.display = this.tvWatched ? 'none' : 'block'
@@ -703,13 +705,13 @@ export class Game {
     for (let i = -3; i <= 3; i++) {
       const x = i * 5.6
       const floors = 3 + (Math.abs(i) % 4)
-      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 24.5, 5.2, 6.5, floors, i + 3))
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 21.8, 5.2, 5.8, floors, i + 3))
     }
     for (let i = -3; i <= 3; i++) {
       if (i >= -1 && i <= 1) continue
       const x = i * 5.8
       const floors = 2 + (Math.abs(i) % 3)
-      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, -1.0, 5.4, 5.5, floors, i + 5))
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 6.9, 5.4, 5.2, floors, i + 5))
     }
     await Promise.all(nearJobs)
 
@@ -822,8 +824,8 @@ export class Game {
         const jobs: Promise<void>[] = []
         for (let i = 4; i <= 9; i++) {
           const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, chunkColliders, x, 24.5, 5.2, 6.5, 3 + (i % 3), i))
-          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, -1.0, 5.4, 5.5, 2 + (i % 2), i + 2))
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 5.2, 5.8, 3 + (i % 3), i))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2 + (i % 2), i + 2))
         }
         await Promise.all(jobs)
       }
@@ -848,8 +850,8 @@ export class Game {
         const jobs: Promise<void>[] = []
         for (let i = -6; i <= -4; i++) {
           const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, chunkColliders, x, 24.5, 5.2, 6.5, 3, i + 10))
-          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, -1.0, 5.4, 5.5, 2, i + 12))
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 5.2, 5.8, 3, i + 10))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2, i + 12))
         }
         await Promise.all(jobs)
       }
@@ -972,13 +974,18 @@ export class Game {
 
   private onPoliceFail() {
     this.input.setEnabled(false)
-    this.player.pitch = -0.65
-    this.player.applyToCamera(this.camera)
     this.hidePoliceHint()
-    this.storyUI.showSubtitle('نیروها به سمت مانی هجوم آوردند؛ تصویر برای لحظه‌ای قطع می‌شود...', 2200)
+    this.camShake = 2.8
+    // Muzzle-direction flash (player hit)
+    const flash = document.createElement('div')
+    flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 40%,#fff8e8 0%,#ff2200 35%,#050609 75%);opacity:0.95;z-index:285;pointer-events:none'
+    this.uiRoot.appendChild(flash)
+    this.storyUI.showSubtitle('شلیک!  ·  اصابت', 1800)
     const overlay = document.createElement('div')
-    overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:280;pointer-events:none;transition:opacity .55s ease'
+    overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:286;pointer-events:none;transition:opacity .7s ease'
     this.uiRoot.appendChild(overlay)
+    setTimeout(() => { flash.style.transition = 'opacity .25s'; flash.style.opacity = '0' }, 90)
+    setTimeout(() => flash.remove(), 400)
     requestAnimationFrame(() => { overlay.style.opacity = '1' })
     setTimeout(() => {
       this.player.position.set(-2.5, 1.6, -2.0)
@@ -988,10 +995,11 @@ export class Game {
       this.player.sitting = false
       this.player.applyToCamera(this.camera)
       this.camShake = 0
+      this.policeLine?.resetLine()
       overlay.style.opacity = '0'
-      setTimeout(() => overlay.remove(), 600)
+      setTimeout(() => overlay.remove(), 700)
       if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
-    }, 850)
+    }, 1100)
   }
 
 
@@ -1336,6 +1344,9 @@ export class Game {
       // Police line AI
       void this.streamer?.update(this.player.position)
       this.saman?.update(this.player.position)
+      this.scene.traverse((o) => {
+        if ((o as THREE.Group).isGroup && o.userData.crowdAnim) updateCrowdHumanoid(o as THREE.Group, t)
+      })
       void this.vehicleManager.trySpawn(this.player.position.z, this.scene)
       this.vehicleManager.update(dt, this.scene)
       if (this.policeLine) {
@@ -1358,23 +1369,29 @@ export class Game {
       if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
         if (this.input.consumeFire()) {
           const targets = this.policeLine?.getHitTargets() ?? []
-          const hit = this.weaponSys.tryFire(this.camera, targets)
-          if (hit) {
-            this.weaponSys.spawnTracer(
-              this.scene,
-              this.camera.getWorldPosition(new THREE.Vector3()),
-              hit.point
-            )
-            const killed = this.policeLine?.applyHit(hit.object, 100)
-            if (killed) {
-              this.storyUI.showSubtitle('یک مأمور از پا درآمد… بقیه حمله می‌کنند!', 2500)
+          const blockers: THREE.Object3D[] = []
+          this.scene.traverse((o) => {
+            const m = o as THREE.Mesh
+            if (!m.isMesh || !m.geometry) return
+            let p: THREE.Object3D | null = m
+            while (p) {
+              if (p.userData.isPoliceOfficer || p.userData.isWardrobeGun) return
+              p = p.parent
             }
-          } else {
-            // miss tracer short
-            const origin = this.camera.getWorldPosition(new THREE.Vector3())
-            const dir = new THREE.Vector3()
-            this.camera.getWorldDirection(dir)
-            this.weaponSys.spawnTracer(this.scene, origin, origin.clone().add(dir.multiplyScalar(40)))
+            const gt = m.geometry.type
+            if (gt.includes('Box') || gt.includes('Plane') || gt.includes('Buffer')) blockers.push(m)
+          })
+          const hit = this.weaponSys.tryFire(this.camera, targets, blockers)
+          const origin = this.camera.getWorldPosition(new THREE.Vector3())
+          if (hit) {
+            this.weaponSys.spawnTracer(this.scene, origin, hit.point)
+            if (hit.kind === 'officer' && hit.object) {
+              const killed = this.policeLine?.applyHit(hit.object, 100)
+              this.weaponSys.spawnImpact(this.scene, hit.point)
+              if (killed) this.storyUI.showSubtitle('یک مأمور از پا درآمد… بقیه حمله می‌کنند!', 2500)
+            } else if (hit.kind === 'world') {
+              this.weaponSys.spawnImpact(this.scene, hit.point)
+            }
           }
         }
       }
