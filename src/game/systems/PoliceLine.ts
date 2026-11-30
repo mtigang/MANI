@@ -26,7 +26,6 @@ export class PoliceLine {
     const dark = new THREE.MeshStandardMaterial({ color: 0x101719, roughness: 0.9 })
     const skin = new THREE.MeshStandardMaterial({ color: 0xb88968, roughness: 0.92 })
     const helmet = new THREE.MeshStandardMaterial({ color: 0x202c2b, roughness: 0.55, metalness: 0.12 })
-    const badge = new THREE.MeshStandardMaterial({ color: 0xc3a35b, metalness: 0.55, roughness: 0.35 })
     const barrierMat = new THREE.MeshStandardMaterial({ color: 0xc9c5b8, roughness: 0.8 })
     const red = new THREE.MeshStandardMaterial({ color: 0xa92e32, roughness: 0.72 })
 
