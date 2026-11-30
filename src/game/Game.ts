@@ -535,6 +535,18 @@ export class Game {
     await load('bed', -4.45, -4.55, Math.PI / 2, 1.35)
     this.addCollider(-4.45, -4.55, 1.35, 1.15)
     this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
+    // Static story prop inside the wardrobe; it is not equipped or used here.
+    try {
+      const prop = await loadModel(MODELS.weapon)
+      const bounds = new THREE.Box3().setFromObject(prop)
+      const size = new THREE.Vector3()
+      bounds.getSize(size)
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01)
+      prop.scale.setScalar(0.52 / maxDim)
+      prop.position.set(0, 0.92, 0.08)
+      prop.rotation.y = Math.PI / 2
+      this.wardrobeGroup.add(prop)
+    } catch (e) { console.warn('Wardrobe story prop failed to load', e) }
     this.addCollider(-5.2, -0.65, 0.48, 0.82)
     await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
