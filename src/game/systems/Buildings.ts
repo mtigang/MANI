@@ -22,7 +22,8 @@ export async function addDetailedBuilding(
   floors: number,
   colorIdx: number
 ) {
-  const key = BUILDING_KEYS[Math.abs(colorIdx) % BUILDING_KEYS.length]
+  const variationSeed = Math.abs(Math.round(x * 13 + z * 7 + floors * 11 + colorIdx * 17))
+  const key = BUILDING_KEYS[variationSeed % BUILDING_KEYS.length]
   try {
     const model = await loadModel(MODELS[key])
     // Scale to approximate target footprint width
@@ -31,8 +32,20 @@ export async function addDetailedBuilding(
     box.getSize(size)
     const sx = size.x > 0.01 ? w / size.x : 1
     const sz = size.z > 0.01 ? d / size.z : 1
-    const s = Math.min(sx, sz) * 0.95
+    const sizeVariation = 0.94 + (variationSeed % 9) * 0.01
+    const s = Math.min(sx, sz) * 0.95 * sizeVariation
     model.scale.setScalar(s)
+    model.rotation.y = (((variationSeed % 5) - 2) * 0.025)
+    // Slight facade tone variation makes adjacent houses less repetitive.
+    model.traverse((node) => {
+      const mesh = node as THREE.Mesh
+      if (!mesh.isMesh || !mesh.material) return
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      materials.forEach((material) => {
+        const mat = material as THREE.MeshStandardMaterial
+        if (mat.color) mat.color.offsetHSL((variationSeed % 7) * 0.003, 0, ((variationSeed % 5) - 2) * 0.012)
+      })
+    })
     groundToFloor(model)
     // Optional slight height boost for more floors
     if (floors >= 3) {

@@ -94,56 +94,155 @@ export function createRealisticTV(scene: THREE.Scene, x: number, z: number, rotY
   g.rotation.y = rotY
 
   const black = new THREE.MeshStandardMaterial({ color: 0x111114, roughness: 0.35, metalness: 0.35 })
-  // Wall mount plate
   const plate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.9, 0.04), black)
   plate.position.set(0, 1.35, 0)
   g.add(plate)
-  // Frame
   const frame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.95, 0.08), black)
   frame.position.set(0, 1.35, 0.06)
   g.add(frame)
-  // Screen with canvas texture
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 288
-  const ctx = canvas.getContext('2d')!
-  // Soft living image (gradient + abstract city night)
-  const grd = ctx.createLinearGradient(0, 0, 0, 288)
-  grd.addColorStop(0, '#0a1628')
-  grd.addColorStop(0.5, '#1a3050')
-  grd.addColorStop(1, '#0c1828')
-  ctx.fillStyle = grd
-  ctx.fillRect(0, 0, 512, 288)
-  ctx.fillStyle = '#c41e3a'
-  ctx.fillRect(0, 0, 512, 36)
-  ctx.fillStyle = '#fff'
-  ctx.font = 'bold 22px Tahoma, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.fillText('شبکه خبر', 256, 26)
-  // Fake news tickers
-  ctx.fillStyle = 'rgba(255,255,255,0.15)'
-  ctx.fillRect(20, 60, 280, 140)
-  ctx.fillStyle = 'rgba(100,140,180,0.3)'
-  ctx.fillRect(320, 60, 170, 90)
-  ctx.fillStyle = '#aabbcc'
-  ctx.font = '14px Tahoma, sans-serif'
-  ctx.fillText('گزارش ویژه · ۱۸ دی ۱۴۰۴', 256, 260)
 
-  const tex = new THREE.CanvasTexture(canvas)
-  tex.colorSpace = THREE.SRGBColorSpace
-  const screenM = new THREE.MeshStandardMaterial({
-    map: tex,
-    emissiveMap: tex,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.55,
-    roughness: 0.3
+  // A 16:9 television composition: Persian title on the left and the
+  // user's portrait 9:16 footage on the right.
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = 576
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('TV canvas context unavailable')
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const screenMaterial = new THREE.MeshStandardMaterial({
+    map: texture, emissiveMap: texture, emissive: 0xffffff,
+    emissiveIntensity: 0.75, roughness: 0.3
   })
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), screenM)
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.8), screenMaterial)
   screen.position.set(0, 1.35, 0.11)
+  screen.visible = false
   g.add(screen)
 
+  g.userData.tvCanvas = canvas
+  g.userData.tvContext = ctx
+  g.userData.tvTexture = texture
+  g.userData.tvScreen = screen
+  g.userData.tvPowered = false
   scene.add(g)
   return g
+}
+
+export function updateRealisticTV(tv: THREE.Group | null, video: HTMLVideoElement | null) {
+  if (!tv || !tv.userData.tvPowered) return
+  const ctx = tv.userData.tvContext as CanvasRenderingContext2D | undefined
+  const canvas = tv.userData.tvCanvas as HTMLCanvasElement | undefined
+  const texture = tv.userData.tvTexture as THREE.CanvasTexture | undefined
+  if (!ctx || !canvas || !texture) return
+
+  const w = canvas.width, h = canvas.height
+  const bg = ctx.createLinearGradient(0, 0, 0, h)
+  bg.addColorStop(0, '#111d2a')
+  bg.addColorStop(1, '#05080d')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, h)
+  ctx.fillStyle = '#172536'
+  ctx.fillRect(0, 0, 600, h)
+  ctx.fillStyle = '#d7e2ee'
+  ctx.textAlign = 'center'
+  ctx.font = 'bold 54px Tahoma, sans-serif'
+  ctx.fillText('تصاویر اعتراضات', 300, 250)
+  ctx.fillStyle = '#8fa4b8'
+  ctx.font = '24px Tahoma, sans-serif'
+  ctx.fillText('۱۸ دی ۱۴۰۴', 300, 300)
+  ctx.fillStyle = '#e5edf5'
+  ctx.fillRect(630, 0, 4, h)
+
+  const videoX = 650, videoW = 324, videoH = 576
+  ctx.fillStyle = '#000'
+  ctx.fillRect(videoX, 0, videoW, videoH)
+  if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+    const sourceRatio = video.videoWidth / video.videoHeight
+    const targetRatio = videoW / videoH
+    let sx = 0, sy = 0, sw = video.videoWidth, sh = video.videoHeight
+    if (sourceRatio > targetRatio) {
+      sw = video.videoHeight * targetRatio
+      sx = (video.videoWidth - sw) / 2
+    } else {
+      sh = video.videoWidth / targetRatio
+      sy = (video.videoHeight - sh) / 2
+    }
+    ctx.drawImage(video, sx, sy, sw, sh, videoX, 0, videoW, videoH)
+  } else {
+    ctx.fillStyle = '#aab6c4'
+    ctx.font = '22px sans-serif'
+    ctx.fillText('در حال بارگذاری ویدئو…', videoX + videoW / 2, h / 2)
+  }
+  texture.needsUpdate = true
+}
+
+export function createInteractiveWardrobe(scene: THREE.Scene, x: number, z: number, rotY = 0): THREE.Group {
+  const g = new THREE.Group()
+  g.position.set(x, 0, z)
+  g.rotation.y = rotY
+  const wood = new THREE.MeshStandardMaterial({ color: 0x654832, roughness: 0.62 })
+  const dark = new THREE.MeshStandardMaterial({ color: 0x30231c, roughness: 0.85 })
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc49a45, metalness: 0.65, roughness: 0.3 })
+  const width = 1.5, height = 2.35, depth = 0.72
+
+  const back = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.06), dark)
+  back.position.set(0, height / 2, -depth / 2)
+  g.add(back)
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.07, height, depth), wood)
+    panel.position.set(side * (width / 2 - 0.035), height / 2, 0)
+    g.add(panel)
+  }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(width, 0.07, depth), wood)
+  top.position.set(0, height - 0.035, 0)
+  g.add(top)
+  const bottom = new THREE.Mesh(new THREE.BoxGeometry(width, 0.07, depth), wood)
+  bottom.position.set(0, 0.035, 0)
+  g.add(bottom)
+  for (const y of [0.78, 1.48]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(width - 0.14, 0.045, depth - 0.12), wood)
+    shelf.position.set(0, y, -0.015)
+    g.add(shelf)
+  }
+
+  const doors: THREE.Group[] = []
+  for (const side of [-1, 1]) {
+    const hinge = new THREE.Group()
+    hinge.position.set(side * (width / 2 - 0.035), 0, depth / 2 + 0.025)
+    const door = new THREE.Mesh(new THREE.BoxGeometry(width / 2 - 0.035, height - 0.08, 0.055), wood)
+    door.position.set(-side * (width / 4 - 0.02), height / 2, 0)
+    door.castShadow = true
+    hinge.add(door)
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.045), brass)
+    handle.position.set(-side * 0.1, height / 2, 0.045)
+    hinge.add(handle)
+    g.add(hinge)
+    doors.push(hinge)
+  }
+
+  g.userData.wardrobeDoors = doors
+  g.userData.wardrobeOpen = false
+  g.userData.wardrobeTarget = 0
+  scene.add(g)
+  return g
+}
+
+export function toggleInteractiveWardrobe(g: THREE.Group | null) {
+  if (!g) return
+  g.userData.wardrobeOpen = !g.userData.wardrobeOpen
+  g.userData.wardrobeTarget = g.userData.wardrobeOpen ? 1.18 : 0
+}
+
+export function updateInteractiveWardrobe(g: THREE.Group | null, dt: number) {
+  if (!g) return
+  const doors = g.userData.wardrobeDoors as THREE.Group[] | undefined
+  if (!doors) return
+  const target = Number(g.userData.wardrobeTarget || 0)
+  doors.forEach((door, index) => {
+    const direction = index === 0 ? -1 : 1
+    const desired = direction * target
+    door.rotation.y = THREE.MathUtils.damp(door.rotation.y, desired, 7, dt)
+  })
 }
 
 export function createRealisticWardrobe(scene: THREE.Scene, x: number, z: number, rotY = 0): THREE.Group {

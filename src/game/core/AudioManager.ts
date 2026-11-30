@@ -143,8 +143,8 @@ export class AudioManager {
     this.footTimer -= dt
     if (this.footTimer > 0) return
     // Interval depends on speed
-    this.footTimer = running ? 0.30 : 0.48
-    const volScale = running ? 1.15 : 0.85
+    this.footTimer = running ? 0.28 : 0.42
+    const volScale = running ? 1.2 : 1.0
     this.playFootstep(surface, volScale)
   }
 
@@ -158,11 +158,11 @@ export class AudioManager {
     const variant = this.lastFootVariant
 
     const cfg: Record<FootSurface, { dur: number; freq: number; q: number; type: BiquadFilterType; vol: number }> = {
-      wood: { dur: 0.055, freq: 700 + variant * 40, q: 0.9, type: 'bandpass', vol: 0.2 },
-      ceramic: { dur: 0.04, freq: 1200 + variant * 60, q: 1.2, type: 'bandpass', vol: 0.18 },
-      asphalt: { dur: 0.07, freq: 280 + variant * 30, q: 0.6, type: 'lowpass', vol: 0.22 },
-      sidewalk: { dur: 0.06, freq: 450 + variant * 35, q: 0.7, type: 'bandpass', vol: 0.2 },
-      concrete: { dur: 0.065, freq: 350 + variant * 25, q: 0.55, type: 'lowpass', vol: 0.21 }
+      wood: { dur: 0.07, freq: 620 + variant * 35, q: 0.85, type: 'bandpass', vol: 0.27 },
+      ceramic: { dur: 0.055, freq: 1050 + variant * 45, q: 1.0, type: 'bandpass', vol: 0.24 },
+      asphalt: { dur: 0.085, freq: 250 + variant * 24, q: 0.55, type: 'lowpass', vol: 0.31 },
+      sidewalk: { dur: 0.075, freq: 390 + variant * 28, q: 0.65, type: 'bandpass', vol: 0.27 },
+      concrete: { dur: 0.08, freq: 310 + variant * 20, q: 0.5, type: 'lowpass', vol: 0.3 }
     }
     const c = cfg[surface]
     const bufferSize = Math.floor(this.ctx.sampleRate * c.dur)
@@ -188,6 +188,22 @@ export class AudioManager {
     filter.connect(g)
     g.connect(this.sfxGain)
     src.start(t)
+
+    // Low-frequency heel impact layered under the surface texture.
+    const thump = this.ctx.createOscillator()
+    thump.type = 'triangle'
+    const thumpFreq: Record<FootSurface, number> = {
+      wood: 112, ceramic: 155, asphalt: 88, sidewalk: 102, concrete: 94
+    }
+    thump.frequency.setValueAtTime(thumpFreq[surface] + variant * 3, t)
+    const thumpGain = this.ctx.createGain()
+    const impact = c.vol * volScale * 0.58
+    thumpGain.gain.setValueAtTime(impact, t)
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11)
+    thump.connect(thumpGain)
+    thumpGain.connect(this.sfxGain)
+    thump.start(t)
+    thump.stop(t + 0.12)
   }
 
   private beep(freq: number, dur: number, vol: number, type: OscillatorType = 'sine') {

@@ -3,7 +3,7 @@ import { InputManager } from './systems/InputManager'
 import { PlayerController } from './systems/PlayerController'
 import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
-import { createRealisticTV } from './systems/Furniture'
+import { createRealisticTV, updateRealisticTV, createInteractiveWardrobe, toggleInteractiveWardrobe, updateInteractiveWardrobe } from './systems/Furniture'
 import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
@@ -77,6 +77,9 @@ export class Game {
   private endingFadeEl: HTMLDivElement | null = null
   private inventoryOpen = false
   private inventoryEl: HTMLDivElement | null = null
+  private tvGroup: THREE.Group | null = null
+  private tvVideo: HTMLVideoElement | null = null
+  private wardrobeGroup: THREE.Group | null = null
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
 
@@ -166,7 +169,7 @@ export class Game {
     this.state = 'playing'
     this.hud.show()
     this.input.setEnabled(true)
-    this.player.sitAt(-3.6, -3.5, 0.35)
+    this.player.sitAt(-4.15, -4.0, 0.35)
     this.player.setGroundY(0)
     this.showStandHint()
     story.startChapter()
@@ -452,7 +455,15 @@ export class Game {
     this.scene.add(phone)
     this.phonePos.set(-4.9, 0.58, -2.6)
 
-    createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
+    this.tvVideo = document.createElement('video')
+    this.tvVideo.src = `${base}assets/protest-footage.mp4`
+    this.tvVideo.crossOrigin = 'anonymous'
+    this.tvVideo.preload = 'auto'
+    this.tvVideo.loop = true
+    this.tvVideo.playsInline = true
+    this.tvVideo.muted = false
+    this.tvVideo.addEventListener('error', () => console.warn('TV footage failed to load'))
+    this.tvGroup = createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
     this.addCollider(5.7, -2.5, 0.35, 1.0)
 
     // Window with evening light
@@ -520,30 +531,45 @@ export class Game {
     await load('coffeeTable', 0, 0.3, 0, 0.45)
     this.addCollider(0, 0.3, 0.75, 0.5)
     // Bedroom corner
-    await load('bed', -3.5, -3.8, Math.PI / 2, 1.35)
-    this.addCollider(-3.5, -3.8, 1.3, 1.1)
-    await load('wardrobe', -5.3, -0.5, Math.PI / 2, 2.2)
-    this.addCollider(-5.3, -0.5, 0.5, 0.8)
+    // Bed shifted tightly into the bedroom corner against the two walls.
+    await load('bed', -4.45, -4.55, Math.PI / 2, 1.35)
+    this.addCollider(-4.45, -4.55, 1.35, 1.15)
+    this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
+    // Static story prop inside the wardrobe; it is not equipped or used here.
+    try {
+      const prop = await loadModel(MODELS.weapon)
+      const bounds = new THREE.Box3().setFromObject(prop)
+      const size = new THREE.Vector3()
+      bounds.getSize(size)
+      const maxDim = Math.max(size.x, size.y, size.z, 0.01)
+      prop.scale.setScalar(0.52 / maxDim)
+      prop.position.set(0, 0.92, 0.08)
+      prop.rotation.y = Math.PI / 2
+      this.wardrobeGroup.add(prop)
+    } catch (e) { console.warn('Wardrobe story prop failed to load', e) }
+    this.addCollider(-5.2, -0.65, 0.48, 0.82)
     await load('chair', 4.2, 1.5, -Math.PI / 3, 1.0)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
     await load('floorLamp', 4.0, 3.0, 0, 1.7)
     // Kitchen strip
-    await load('sink', -3.2, 4.6, Math.PI, 1.0)
-    this.addCollider(-3.2, 4.6, 0.9, 0.45)
-    await load('cooker', -4.5, 4.6, Math.PI, 1.0)
-    this.addCollider(-4.5, 4.6, 0.5, 0.45)
-    await load('baseCabinet', -5.5, 4.6, Math.PI, 1.0)
-    this.addCollider(-5.5, 4.6, 0.5, 0.4)
+    // Compact L-shaped kitchen: appliances face the room, not the wall.
+    await load('sink', -2.75, 4.65, Math.PI, 1.0)
+    this.addCollider(-2.75, 4.65, 0.9, 0.45)
+    await load('cooker', -4.15, 4.65, Math.PI, 1.0)
+    this.addCollider(-4.15, 4.65, 0.5, 0.45)
+    await load('baseCabinet', -5.25, 4.65, Math.PI, 1.0)
+    this.addCollider(-5.25, 4.65, 0.5, 0.4)
     try {
       const wc = await loadModel(MODELS.wallCabinet)
       wc.rotation.y = Math.PI
-      wc.position.set(-4.0, 0, 4.5)
+      wc.position.set(-4.1, 0, 4.5)
       groundToFloor(wc, 0.55)
       wc.position.y = 1.45
       this.scene.add(wc)
     } catch (e) { console.warn('wallCabinet', e) }
-    await load('fridge', -1.8, 4.4, Math.PI / 2, 1.9)
-    this.addCollider(-1.8, 4.4, 0.5, 0.5)
+    // Fridge door faces into the kitchen / room for natural access.
+    await load('fridge', -1.35, 4.45, Math.PI, 1.9)
+    this.addCollider(-1.35, 4.45, 0.5, 0.5)
   }
 
   private async createCorridorAndStairs() {
@@ -686,9 +712,10 @@ export class Game {
         console.warn('Vehicle GLB skip', key, e)
       }
     }
-    await place('sedan', -8, 17.2, Math.PI * 0.5)
-    await place('taxi', 10, 11.0, -Math.PI * 0.5)
-    await place('suv', 22, 17.0, Math.PI * 0.5)
+    // Parked cars stay outside the fire-truck's travel lane.
+    await place('sedan', -8, 19.2, Math.PI * 0.5)
+    await place('taxi', 10, 10.6, -Math.PI * 0.5)
+    await place('suv', 22, 19.2, Math.PI * 0.5)
   }
 
   private async createPoliceBlockade() {
@@ -929,6 +956,27 @@ export class Game {
 
 
 
+  private toggleTV() {
+    if (!this.tvGroup || !this.tvVideo) return
+    const powered = !Boolean(this.tvGroup.userData.tvPowered)
+    this.tvGroup.userData.tvPowered = powered
+    const screen = this.tvGroup.userData.tvScreen as THREE.Mesh | undefined
+    if (screen) screen.visible = powered
+    if (powered) {
+      this.tvVideo.currentTime = 0
+      void this.tvVideo.play().catch(() => {
+        // If the browser blocks audio playback, keep the footage available silently.
+        if (this.tvVideo) {
+          this.tvVideo.muted = true
+          void this.tvVideo.play().catch(() => console.warn('TV playback was blocked by the browser'))
+        }
+      })
+    } else {
+      this.tvVideo.pause()
+    }
+    audio.playClick()
+  }
+
   private toggleInventory() {
     this.inventoryOpen = !this.inventoryOpen
     if (this.inventoryOpen) {
@@ -1132,6 +1180,8 @@ export class Game {
     requestAnimationFrame(this.animate)
     if (this.renderingPaused) return
     const dt = Math.min(this.clock.getDelta(), 0.05)
+    updateRealisticTV(this.tvGroup, this.tvVideo)
+    updateInteractiveWardrobe(this.wardrobeGroup, dt)
     if (this.ending) this.updateEnding(dt)
     const t = this.clock.elapsedTime
 
@@ -1186,6 +1236,8 @@ export class Game {
 
         // Interactions: phone / door / Saman
         const pd = this.player.position.distanceTo(this.phonePos)
+        const tvd = this.tvGroup ? this.player.position.distanceTo(this.tvGroup.position) : 999
+        const wardrobeDistance = this.wardrobeGroup ? this.player.position.distanceTo(this.wardrobeGroup.position) : 999
         const sd = this.saman ? this.player.position.distanceTo(this.saman.position) : 999
         if (!story.flags.phoneSeen && pd < 1.8) {
           this.showInteractHint('E  ·  دیدن پیام')
@@ -1197,6 +1249,15 @@ export class Game {
           const label = this.door.isOpened ? 'E  ·  بستن در' : 'E  ·  باز کردن در'
           this.showInteractHint(label)
           if (this.input.consumeInteract()) { this.door.toggle(); audio.playDoor() }
+        } else if (this.tvGroup && tvd < 2.5) {
+          this.showInteractHint(this.tvGroup.userData.tvPowered ? 'E  ·  خاموش کردن تلویزیون' : 'E  ·  روشن کردن تلویزیون')
+          if (this.input.consumeInteract()) this.toggleTV()
+        } else if (this.wardrobeGroup && wardrobeDistance < 2.3) {
+          this.showInteractHint(this.wardrobeGroup.userData.wardrobeOpen ? 'E  ·  بستن کمد' : 'E  ·  باز کردن کمد')
+          if (this.input.consumeInteract()) {
+            toggleInteractiveWardrobe(this.wardrobeGroup)
+            audio.playDoor()
+          }
         } else if (this.saman && !this.endingPlayed && sd < 2.6) {
           this.showInteractHint('E  ·  صحبت با سامان')
           if (this.input.consumeInteract()) this.playEnding()
@@ -1311,6 +1372,12 @@ export class Game {
     this.orientation.destroy()
     this.storyUI?.destroy()
     this.introVideo.destroy()
+    this.tvVideo?.pause()
+    if (this.tvVideo) {
+      this.tvVideo.removeAttribute('src')
+      this.tvVideo.load()
+      this.tvVideo = null
+    }
     this.input.destroy()
     this.streamer?.destroy()
     this.hidePauseOverlay()
