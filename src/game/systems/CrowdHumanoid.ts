@@ -218,7 +218,10 @@ export function createCrowdHumanoid(
 /** Backward-compatible single-entity update (rarely used now) */
 export function updateCrowdHumanoid(group: THREE.Group, t: number) {
   const m = group.userData.crowdMember as CrowdMember | undefined
-  if (m) updateMember(m, t, 0, 0, 999)
+  if (!m) return
+  // lightweight idle only (legacy path)
+  const s = Math.sin(t * 1.6 + m.phase)
+  m.group.position.y = Math.abs(s) * 0.02
 }
 
 export function notifyCrowdShot(x: number, z: number) {
