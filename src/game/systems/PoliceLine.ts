@@ -14,7 +14,6 @@ export class PoliceLine {
   private sirenLights: THREE.PointLight[] = []
   private officers: THREE.Group[] = []
   private ready = false
-  private sharedColliders: AABB[] = []
 
   constructor(
     private scene: THREE.Scene,
@@ -23,7 +22,6 @@ export class PoliceLine {
   ) {}
 
   async build(sharedColliders: AABB[]) {
-    this.sharedColliders = sharedColliders
     const uniform = new THREE.MeshStandardMaterial({ color: 0x182b28, roughness: 0.82 })
     const dark = new THREE.MeshStandardMaterial({ color: 0x101719, roughness: 0.9 })
     const skin = new THREE.MeshStandardMaterial({ color: 0xb88968, roughness: 0.92 })
