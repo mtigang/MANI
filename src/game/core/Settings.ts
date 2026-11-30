@@ -55,7 +55,7 @@ export class SettingsManager {
         fullscreen: typeof parsed.fullscreen === 'boolean' ? parsed.fullscreen : false
       }
     } catch {
-      return { ...DEFAULTS }
+      return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
     }
   }
 
@@ -84,7 +84,7 @@ export class SettingsManager {
   }
 
   reset() {
-    this.settings = { ...DEFAULTS }
+    this.settings = { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
     this.save()
     this.notify()
   }
