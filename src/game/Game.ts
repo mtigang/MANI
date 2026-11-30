@@ -1294,6 +1294,7 @@ export class Game {
     this.orientation.destroy()
     this.storyUI?.destroy()
     this.introVideo.destroy()
+    this.input.destroy()
     this.hidePauseOverlay()
     this.hideInteractHint()
     this.hideStandHint()
