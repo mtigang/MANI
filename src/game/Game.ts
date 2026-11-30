@@ -348,6 +348,7 @@ export class Game {
   private beginTVCinematic() {
     if (this.tvWatched || this.tvCinematic || !this.tvGroup) return
     this.input.setEnabled(false)
+    this.player.velocity.set(0, 0, 0)
     this.hud.hide()
     this.hideInteractHint()
     this.tvCinematic = { elapsed: 0, startFov: this.camera.fov, yaw: this.player.yaw, pitch: this.player.pitch }
@@ -980,6 +981,8 @@ export class Game {
 
   private onPoliceFail() {
     this.input.setEnabled(false)
+    this.player.pitch = -0.65
+    this.player.applyToCamera(this.camera)
     this.hidePoliceHint()
     this.storyUI.showSubtitle('نیروها به سمت مانی هجوم آوردند؛ تصویر برای لحظه‌ای قطع می‌شود...', 2200)
     const overlay = document.createElement('div')
