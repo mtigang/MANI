@@ -1358,7 +1358,7 @@ export class Game {
       if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
         if (this.input.consumeFire()) {
           const targets = this.policeLine?.getHitTargets() ?? []
-          const hit = this.weaponSys.tryFire(this.camera, this.scene, targets)
+          const hit = this.weaponSys.tryFire(this.camera, targets)
           if (hit) {
             this.weaponSys.spawnTracer(
               this.scene,
