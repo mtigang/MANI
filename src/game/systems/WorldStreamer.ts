@@ -1,105 +1,91 @@
 import * as THREE from 'three'
+import type { AABB } from './Collision'
 
 export type ChunkId = string
 
 export interface ChunkDef {
   id: ChunkId
-  /** Center of chunk in world XZ */
   cx: number
   cz: number
-  /** Half-size for load radius */
   radius: number
-  /** Build content into group; return objects to dispose later */
-  build: (group: THREE.Group) => void | Promise<void>
+  build: (group: THREE.Group, colliders: AABB[]) => void | Promise<void>
 }
 
-/**
- * Simple distance-based world streaming.
- * Loads nearby chunks, unloads far ones, caches templates so assets aren't re-fetched.
- */
+type ChunkEntry = {
+  def: ChunkDef
+  group: THREE.Group | null
+  colliders: AABB[]
+  state: 'empty' | 'loading' | 'ready'
+}
+
 export class WorldStreamer {
-  private chunks = new Map<ChunkId, {
-    def: ChunkDef
-    group: THREE.Group | null
-    state: 'empty' | 'loading' | 'ready'
-  }>()
+  private chunks = new Map<ChunkId, ChunkEntry>()
   private loadMargin = 18
   private unloadMargin = 32
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private scene: THREE.Scene, private worldColliders: AABB[]) {}
 
   register(def: ChunkDef) {
-    this.chunks.set(def.id, { def, group: null, state: 'empty' })
+    this.chunks.set(def.id, { def, group: null, colliders: [], state: 'empty' })
   }
 
   async update(player: THREE.Vector3) {
     const jobs: Promise<void>[] = []
     for (const entry of this.chunks.values()) {
-      const dx = player.x - entry.def.cx
-      const dz = player.z - entry.def.cz
-      const dist = Math.sqrt(dx * dx + dz * dz)
-      if (dist < entry.def.radius + this.loadMargin && entry.state === 'empty') {
-        jobs.push(this.load(entry))
-      } else if (dist > entry.def.radius + this.unloadMargin && entry.state === 'ready') {
-        this.unload(entry)
-      }
+      const dist = Math.hypot(player.x - entry.def.cx, player.z - entry.def.cz)
+      if (dist < entry.def.radius + this.loadMargin && entry.state === 'empty') jobs.push(this.load(entry))
+      else if (dist > entry.def.radius + this.unloadMargin && entry.state === 'ready') this.unload(entry)
     }
     if (jobs.length) await Promise.all(jobs)
   }
 
-  /** Force-load chunks near a point (e.g. spawn) */
   async warm(player: THREE.Vector3) {
     await this.update(player)
   }
 
-  private async load(entry: { def: ChunkDef; group: THREE.Group | null; state: string }) {
+  private async load(entry: ChunkEntry) {
     entry.state = 'loading'
     const group = new THREE.Group()
+    const colliders: AABB[] = []
     group.name = `chunk_${entry.def.id}`
     try {
-      await entry.def.build(group)
+      await entry.def.build(group, colliders)
       this.scene.add(group)
+      this.worldColliders.push(...colliders)
       entry.group = group
+      entry.colliders = colliders
       entry.state = 'ready'
     } catch (e) {
       console.warn('Chunk load failed', entry.def.id, e)
       this.disposeObject(group)
       entry.group = null
+      entry.colliders = []
       entry.state = 'empty'
     }
   }
 
-  private unload(entry: { def: ChunkDef; group: THREE.Group | null; state: string }) {
+  private unload(entry: ChunkEntry) {
     if (entry.group) {
       this.scene.remove(entry.group)
       this.disposeObject(entry.group)
+      const owned = new Set(entry.colliders)
+      for (let i = this.worldColliders.length - 1; i >= 0; i--) {
+        if (owned.has(this.worldColliders[i])) this.worldColliders.splice(i, 1)
+      }
       entry.group = null
+      entry.colliders = []
     }
     entry.state = 'empty'
   }
 
   private disposeObject(obj: THREE.Object3D) {
     obj.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (m.isMesh) {
-        m.geometry?.dispose()
-        const mat = m.material
-        if (Array.isArray(mat)) mat.forEach((x) => this.disposeMat(x))
-        else if (mat) this.disposeMat(mat)
-      }
-      const l = o as THREE.Light
-      if ((l as any).isLight && (l as THREE.PointLight).dispose) {
-        // PointLight has no dispose in r170 for all types; safe no-op
-      }
+      const mesh = o as THREE.Mesh
+      if (!mesh.isMesh) return
+      mesh.geometry?.dispose()
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+      materials.forEach((material) => material?.dispose())
     })
-  }
-
-  private disposeMat(mat: THREE.Material) {
-    const m = mat as THREE.MeshStandardMaterial
-    m.map?.dispose()
-    m.normalMap?.dispose()
-    m.emissiveMap?.dispose()
-    mat.dispose()
   }
 
   destroy() {
