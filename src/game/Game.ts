@@ -553,22 +553,22 @@ export class Game {
     await load('floorLamp', 4.0, 3.0, 0, 1.7)
     // Kitchen strip
     // Compact L-shaped kitchen: appliances face the room, not the wall.
-    await load('sink', -2.75, 4.65, 0, 1.0)
+    await load('sink', -2.75, 4.65, Math.PI, 1.0)
     this.addCollider(-2.75, 4.65, 0.9, 0.45)
-    await load('cooker', -4.15, 4.65, 0, 1.0)
+    await load('cooker', -4.15, 4.65, Math.PI, 1.0)
     this.addCollider(-4.15, 4.65, 0.5, 0.45)
-    await load('baseCabinet', -5.25, 4.65, 0, 1.0)
+    await load('baseCabinet', -5.25, 4.65, Math.PI, 1.0)
     this.addCollider(-5.25, 4.65, 0.5, 0.4)
     try {
       const wc = await loadModel(MODELS.wallCabinet)
-      wc.rotation.y = 0
+      wc.rotation.y = Math.PI
       wc.position.set(-4.1, 0, 4.5)
       groundToFloor(wc, 0.55)
       wc.position.y = 1.45
       this.scene.add(wc)
     } catch (e) { console.warn('wallCabinet', e) }
     // Fridge door faces into the kitchen / room for natural access.
-    await load('fridge', -1.35, 4.45, 0, 1.9)
+    await load('fridge', -1.35, 4.45, Math.PI, 1.9)
     this.addCollider(-1.35, 4.45, 0.5, 0.5)
   }
 
