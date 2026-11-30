@@ -71,6 +71,8 @@ export class Game {
   private chapterLocked = false
   private vehicles: { mesh: THREE.Group; speed: number; z: number }[] = []
   private samanPos = new THREE.Vector3(50, 0, 14)
+  private crowdPlaza = { cx: 48, cz: 14 }
+  private crowdColliderScratch: AABB[] = []
   private endingPlayed = false
   private camShake = 0
   private saman: SamanNPC | null = null
