@@ -956,7 +956,7 @@ export class Game {
     this.hideInteractHint()
     story.onMeetSaman()
     saveSystem.save({
-      checkpoint: 'chapter1_end',
+      checkpoint: 'street',
       stage: story.stage,
       objective: story.objective,
       flags: { ...story.flags },
@@ -1027,6 +1027,15 @@ export class Game {
     if (t >= 11.6 && this.ending.phase < 5) {
       this.ending.phase = 5
       story.endChapter()
+      saveSystem.save({
+        checkpoint: 'chapter1_end',
+        position: { x: this.player.position.x, y: this.player.position.y, z: this.player.position.z },
+        yaw: this.player.yaw,
+        completed: { introSeen: true, leftHouse: true, reachedStreet: true },
+        stage: story.stage,
+        objective: story.objective,
+        flags: { ...story.flags }
+      })
       this.storyUI.showChapterEnd()
       this.ending = null
     }
