@@ -1,4 +1,3 @@
-
 import * as THREE from 'three'
 import { loadModel, normalizeVehicle, MODELS } from './AssetLoader'
 import { audio } from '../core/AudioManager'
@@ -7,11 +6,10 @@ export class VehicleManager {
   private fireTruck: THREE.Group | null = null
   private spawned = false
   private done = false
-  private speed = -14
+  private speed = -12
+  private stopX = -14.5
 
-  async ensureLoaded() {
-    // preload optional
-  }
+  async ensureLoaded() {}
 
   async trySpawn(playerZ: number, scene: THREE.Scene) {
     if (this.spawned || this.done) return
@@ -21,7 +19,7 @@ export class VehicleManager {
       const m = await loadModel(MODELS.fireTruck)
       normalizeVehicle(m, 8)
       m.position.set(40, 0, 14.2)
-      m.rotation.y = -Math.PI / 2 // face -X
+      m.rotation.y = -Math.PI / 2
       scene.add(m)
       this.fireTruck = m
       void audio.playSiren(() => m.position)
@@ -33,21 +31,20 @@ export class VehicleManager {
 
   update(dt: number, scene: THREE.Scene) {
     if (!this.fireTruck || this.done) return
-    this.fireTruck.position.x += this.speed * dt
-    if (this.fireTruck.position.x < -45) {
-      scene.remove(this.fireTruck)
-      this.fireTruck.traverse((o) => {
-        const mesh = o as THREE.Mesh
-        if (mesh.isMesh) {
-          mesh.geometry?.dispose()
-          const mat = mesh.material
-          if (Array.isArray(mat)) mat.forEach((x) => x.dispose())
-          else mat?.dispose()
-        }
-      })
-      this.fireTruck = null
-      this.done = true
-      audio.stopSiren()
+    const next = this.fireTruck.position.x + this.speed * dt
+    if (next <= this.stopX) {
+      this.fireTruck.position.x = this.stopX
+      this.speed = 0
+      const truck = this.fireTruck
+      setTimeout(() => {
+        if (!truck || this.fireTruck !== truck) return
+        scene.remove(truck)
+        this.fireTruck = null
+        this.done = true
+        audio.stopSiren()
+      }, 4000)
+      return
     }
+    this.fireTruck.position.x = next
   }
 }
