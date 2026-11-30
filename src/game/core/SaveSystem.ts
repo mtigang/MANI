@@ -49,8 +49,6 @@ const DEFAULT_FLAGS: StoryFlags = {
   chapterEnded: false
 }
 
-const DEFAULT_COMPLETED = { introSeen: false, leftHouse: false, reachedStreet: false }
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
