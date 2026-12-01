@@ -620,7 +620,7 @@
   transform: translateX(-50%);
   max-width: 80%;
   text-align: center;
-  font-size: var(--subtitle-font-size);
+  font-size: var(--subtitle-font-size, 1.05rem);
   color: #f0f0f5;
   text-shadow: 0 2px 12px rgba(0,0,0,0.8);
   pointer-events: none;
@@ -714,7 +714,9 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 
