@@ -319,7 +319,7 @@ export class WeaponSystem {
     }
   }
 
-  tryFiretryFire(
+  tryFire(
     camera: THREE.PerspectiveCamera,
     targets: THREE.Object3D[],
     blockers: THREE.Object3D[]
