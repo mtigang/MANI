@@ -97,7 +97,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: settings.get().graphicsQuality === 'ultra',
       powerPreference: 'high-performance'
     })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.device === 'mobile' ? 1.25 : 1.5))
