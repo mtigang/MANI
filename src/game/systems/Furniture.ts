@@ -122,6 +122,8 @@ export function createRealisticTV(scene: THREE.Scene, x: number, z: number, rotY
   g.userData.tvCanvas = canvas
   g.userData.tvContext = ctx
   g.userData.tvTexture = texture
+  screen.userData.isGlass = true
+  screen.userData.tvScreen = true
   g.userData.tvScreen = screen
   g.userData.tvPowered = false
   scene.add(g)

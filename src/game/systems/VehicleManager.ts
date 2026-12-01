@@ -6,10 +6,10 @@ export class VehicleManager {
   private fireTruck: THREE.Group | null = null
   private spawned = false
   private done = false
-  /** Negative = drive toward -X (past police blockade toward the west). */
   private speed = -22
-  /** Far enough past the police line so the truck does not stop on top of officers. */
-  private stopX = -38
+  /** Keep driving past the blockade; fade begins after this X. */
+  private fadeStartX = -36
+  private removeX = -58
 
   async ensureLoaded() {}
 
@@ -20,7 +20,6 @@ export class VehicleManager {
     try {
       const m = await loadModel(MODELS.fireTruck)
       normalizeVehicle(m, 8)
-      // Start east of the house/street so the path is clearly past the police line
       m.position.set(42, 0, 14.2)
       m.rotation.y = -Math.PI / 2
       scene.add(m)
@@ -34,20 +33,30 @@ export class VehicleManager {
 
   update(dt: number, scene: THREE.Scene) {
     if (!this.fireTruck || this.done) return
-    const next = this.fireTruck.position.x + this.speed * dt
-    if (next <= this.stopX) {
-      this.fireTruck.position.x = this.stopX
-      this.speed = 0
-      const truck = this.fireTruck
-      setTimeout(() => {
-        if (!truck || this.fireTruck !== truck) return
-        scene.remove(truck)
-        this.fireTruck = null
-        this.done = true
-        audio.stopSiren()
-      }, 2500)
-      return
+    this.fireTruck.position.x += this.speed * dt
+
+    if (this.fireTruck.position.x <= this.fadeStartX) {
+      const span = this.fadeStartX - this.removeX
+      const u = THREE.MathUtils.clamp((this.fadeStartX - this.fireTruck.position.x) / span, 0, 1)
+      this.fireTruck.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (!m.isMesh || !m.material) return
+        const mats = Array.isArray(m.material) ? m.material : [m.material]
+        for (const mat of mats) {
+          const sm = mat as THREE.MeshStandardMaterial
+          sm.transparent = true
+          sm.opacity = 1 - u
+          sm.depthWrite = u < 0.85
+          sm.needsUpdate = true
+        }
+      })
     }
-    this.fireTruck.position.x = next
+
+    if (this.fireTruck.position.x <= this.removeX) {
+      scene.remove(this.fireTruck)
+      this.fireTruck = null
+      this.done = true
+      audio.stopSiren()
+    }
   }
 }
