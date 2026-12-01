@@ -5,7 +5,7 @@ import { resolveAABB, AABB } from './systems/Collision'
 import { Door } from './systems/Door'
 import { createRealisticTV, updateRealisticTV, createInteractiveWardrobe, toggleInteractiveWardrobe, updateInteractiveWardrobe } from './systems/Furniture'
 import { buildKitchen } from './systems/KitchenLayout'
-import { loadModel, MODELS, groundToFloor, normalizeVehicle, colliderFromObject } from './systems/AssetLoader'
+import { loadModel, MODELS, groundToFloor } from './systems/AssetLoader'
 import { addDetailedBuilding } from './systems/Buildings'
 import { PoliceLine } from './systems/PoliceLine'
 import { WorldStreamer } from './systems/WorldStreamer'
@@ -169,8 +169,7 @@ export class Game {
     try {
       await Promise.all([
         this.createStreet(),
-        this.createPoliceBlockade(),
-        this.spawnVehicles()
+        this.createPoliceBlockade()
       ])
       this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
       await this.saman.loadGlb(this.scene)
@@ -753,28 +752,6 @@ export class Game {
 
     // RIGHT path continues toward crowd (positive X open)
     // Crowd area is streamed via WorldStreamer – register only
-  }
-
-  private async spawnVehicles() {
-    const place = async (key: 'sedan' | 'suv' | 'taxi', x: number, z: number, rotY: number) => {
-      try {
-        const m = await loadModel(MODELS[key])
-        normalizeVehicle(m, 4.3)
-        m.rotation.y = rotY
-        m.position.set(x, 0, z)
-        groundToFloor(m)
-        this.scene.add(m)
-        this.colliders.push(colliderFromObject(m, 0.12))
-      } catch (e) {
-        console.warn('Vehicle GLB skip', key, e)
-      }
-    }
-    // Parked cars stay outside the fire-truck's travel lane.
-    await Promise.all([
-      place('sedan', -8, 19.2, Math.PI * 0.5),
-      place('taxi', 10, 10.6, -Math.PI * 0.5),
-      place('suv', 22, 19.2, Math.PI * 0.5)
-    ])
   }
 
   private async createPoliceBlockade() {

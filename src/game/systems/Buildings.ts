@@ -99,57 +99,63 @@ export async function addDetailedBuilding(
     addBox('trim', width + 0.06, 0.075, depth + 0.06, 0, y, 0)
   }
 
-  // Two street-facing facades: the street runs along Z, buildings face inward
-  // from either side. Each facade receives a distinct but deterministic layout.
+  // The road runs along X. Buildings sit on the north/south sides (Z),
+  // so their doors, windows, balconies and shopfronts must face along +/-Z.
   for (const side of [-1, 1]) {
-    const facadeX = side * (width / 2 + 0.025)
-    const columns = Math.max(2, Math.floor(depth / 2.35))
-    const spacing = depth / columns
+    const facadeZ = side * (depth / 2 + 0.025)
+    const columns = Math.max(2, Math.floor(width / 2.35))
+    const spacing = width / columns
     const windowW = Math.min(1.12, spacing * 0.55)
+
     for (let floor = 0; floor < floorCount; floor++) {
       const y = floor * floorHeight + 1.28
       for (let col = 0; col < columns; col++) {
-        const zPos = -depth / 2 + spacing * (col + 0.5)
+        const xPos = -width / 2 + spacing * (col + 0.5)
         const wideWindow = style === 'modern' && random() > 0.58
         const ww = wideWindow ? windowW * 1.35 : windowW
         const wh = style === 'traditional' ? 1.42 : 1.24
-        // Recessed dark opening, glass, outer frame, sill and lintel.
-        addBox('secondary', 0.09, wh + 0.16, ww + 0.16, facadeX, y, zPos)
-        addBox('glass', 0.105, wh - 0.12, ww - 0.12, facadeX + side * 0.055, y, zPos)
-        addBox('trim', 0.14, 0.075, ww + 0.24, facadeX + side * 0.075, y + wh / 2 + 0.055, zPos)
-        addBox('trim', 0.16, 0.09, ww + 0.28, facadeX + side * 0.08, y - wh / 2 - 0.055, zPos)
-        addBox('trim', 0.13, wh + 0.2, 0.075, facadeX + side * 0.075, y, zPos - ww / 2 - 0.045)
-        addBox('trim', 0.13, wh + 0.2, 0.075, facadeX + side * 0.075, y, zPos + ww / 2 + 0.045)
+
+        // Recessed opening, glass, outer frame, sill and lintel on the street-facing wall.
+        addBox('secondary', ww + 0.16, wh + 0.16, 0.09, xPos, y, facadeZ)
+        addBox('glass', ww - 0.12, wh - 0.12, 0.105, xPos, y, facadeZ + side * 0.055)
+        addBox('trim', ww + 0.24, 0.075, 0.14, xPos, y + wh / 2 + 0.055, facadeZ + side * 0.075)
+        addBox('trim', ww + 0.28, 0.09, 0.16, xPos, y - wh / 2 - 0.055, facadeZ + side * 0.08)
+        addBox('trim', 0.075, wh + 0.2, 0.13, xPos - ww / 2 - 0.045, y, facadeZ + side * 0.075)
+        addBox('trim', 0.075, wh + 0.2, 0.13, xPos + ww / 2 + 0.045, y, facadeZ + side * 0.075)
+
         if (style === 'traditional') {
-          addBox('metal', 0.12, 0.055, ww * 0.78, facadeX + side * 0.18, y - 0.12, zPos)
-          addBox('metal', 0.12, 0.055, ww * 0.78, facadeX + side * 0.18, y + 0.12, zPos)
+          addBox('metal', ww * 0.78, 0.055, 0.12, xPos, y - 0.12, facadeZ + side * 0.18)
+          addBox('metal', ww * 0.78, 0.055, 0.12, xPos, y + 0.12, facadeZ + side * 0.18)
         }
-        // Occasional balconies with projecting slab and simple metal balustrade.
-        if (floor > 0 && (col + floor + seed) % 4 === 0 && depth > 7) {
+
+        // Occasional balconies project toward the street.
+        if (floor > 0 && (col + floor + seed) % 4 === 0 && width > 7) {
           const balconyW = Math.min(1.75, spacing * 0.82)
-          addBox('secondary', 0.78, 0.12, balconyW, facadeX + side * 0.42, y - 0.82, zPos)
-          addBox('metal', 0.09, 0.58, balconyW, facadeX + side * 0.78, y - 0.51, zPos)
-          addBox('metal', 0.1, 0.58, 0.07, facadeX + side * 0.78, y - 0.51, zPos - balconyW / 2)
-          addBox('metal', 0.1, 0.58, 0.07, facadeX + side * 0.78, y - 0.51, zPos + balconyW / 2)
+          const balconyZ = facadeZ + side * 0.42
+          const railZ = facadeZ + side * 0.78
+          addBox('secondary', balconyW, 0.12, 0.78, xPos, y - 0.82, balconyZ)
+          addBox('metal', balconyW, 0.09, 0.58, xPos, y - 0.51, railZ)
+          addBox('metal', 0.1, 0.58, 0.09, xPos - balconyW / 2, y - 0.51, railZ)
+          addBox('metal', 0.1, 0.58, 0.09, xPos + balconyW / 2, y - 0.51, railZ)
           for (let rail = 1; rail <= 4; rail++) {
-            addBox('metal', 0.07, 0.46, 0.045, facadeX + side * 0.78, y - 0.54, zPos - balconyW / 2 + rail * balconyW / 5)
+            addBox('metal', 0.045, 0.46, 0.07, xPos - balconyW / 2 + rail * balconyW / 5, y - 0.54, railZ)
           }
         }
       }
     }
 
-    // Downpipes and facade wiring.
-    const pipeZ = -depth * 0.38
-    addBox('metal', 0.09, height - 0.45, 0.09, facadeX + side * 0.13, height / 2, pipeZ)
+    // Downpipes and facade wiring follow the street-facing elevation.
+    const pipeX = -width * 0.38
+    addBox('metal', 0.09, height - 0.45, 0.09, pipeX, height / 2, facadeZ + side * 0.13)
     if (style === 'weathered' || random() > 0.52) {
-      addBox('metal', 0.055, 0.045, depth * 0.72, facadeX + side * 0.14, height - 0.42, 0)
+      addBox('metal', width * 0.72, 0.045, 0.055, 0, height - 0.42, facadeZ + side * 0.14)
     }
 
     // External AC units on selected upper floors.
     if (floorCount > 1 && (seed + side) % 2 === 0) {
       const acY = Math.min(height - 1.05, floorHeight * (floorCount - 0.5))
-      addBox('metal', 0.48, 0.34, 0.66, facadeX + side * 0.28, acY, depth * 0.28)
-      addBox('secondary', 0.035, 0.22, 0.42, facadeX + side * 0.53, acY, depth * 0.28)
+      addBox('metal', 0.66, 0.34, 0.48, width * 0.28, acY, facadeZ + side * 0.28)
+      addBox('secondary', 0.42, 0.22, 0.035, width * 0.28, acY, facadeZ + side * 0.53)
     }
   }
 
@@ -170,19 +176,19 @@ export async function addDetailedBuilding(
   addBox('metal', 0.055, 1.55, 0.055, width * 0.31, height + 1.2, depth * 0.2)
   addBox('metal', 0.62, 0.045, 0.045, width * 0.31, height + 1.74, depth * 0.2)
 
-  // Shopfronts at street level: framed glass, shutter, canopy and a signboard.
+  // Shopfronts are placed on the elevations facing the street (along +/-Z).
   if (style === 'shop' || (seed % 7 === 0 && floorCount >= 2)) {
     for (const side of [-1, 1]) {
-      const facadeX = side * (width / 2 + 0.11)
-      const shopWidth = Math.min(depth * 0.7, 4.1)
-      addBox('sign', 0.16, 0.58, shopWidth, facadeX, 2.55, 0)
-      addBox('trim', 0.18, 0.075, shopWidth + 0.12, facadeX + side * 0.1, 2.88, 0)
-      addBox('glass', 0.075, 1.78, shopWidth * 0.76, facadeX, 1.18, 0)
-      addBox('metal', 0.12, 1.92, 0.12, facadeX + side * 0.08, 1.18, -shopWidth * 0.39)
-      addBox('metal', 0.12, 1.92, 0.12, facadeX + side * 0.08, 1.18, shopWidth * 0.39)
-      addBox('awning', 0.72, 0.13, shopWidth + 0.25, facadeX + side * 0.38, 2.08, 0)
+      const facadeZ = side * (depth / 2 + 0.11)
+      const shopWidth = Math.min(width * 0.7, 4.1)
+      addBox('sign', shopWidth, 0.58, 0.16, 0, 2.55, facadeZ)
+      addBox('trim', shopWidth + 0.12, 0.075, 0.18, 0, 2.88, facadeZ + side * 0.1)
+      addBox('glass', shopWidth * 0.76, 1.78, 0.075, 0, 1.18, facadeZ)
+      addBox('metal', 0.12, 1.92, 0.12, -shopWidth * 0.39, 1.18, facadeZ + side * 0.08)
+      addBox('metal', 0.12, 1.92, 0.12, shopWidth * 0.39, 1.18, facadeZ + side * 0.08)
+      addBox('awning', shopWidth + 0.25, 0.13, 0.72, 0, 2.08, facadeZ + side * 0.38)
       if (random() > 0.5) {
-        addBox('metal', 0.12, 1.8, shopWidth * 0.72, facadeX + side * 0.11, 1.15, 0)
+        addBox('metal', shopWidth * 0.72, 1.8, 0.12, 0, 1.15, facadeZ + side * 0.11)
       }
     }
   }
@@ -194,20 +200,20 @@ export async function addDetailedBuilding(
       const side = random() > 0.5 ? -1 : 1
       const patchW = 0.22 + random() * 0.58
       const patchH = 0.12 + random() * 0.36
-      const patchZ = (random() - 0.5) * depth * 0.78
+      const patchX = (random() - 0.5) * width * 0.78
       const patchY = 0.65 + random() * Math.max(0.5, height - 1.2)
-      addBox('accent', 0.018, patchH, patchW, side * (width / 2 + 0.012), patchY, patchZ)
+      addBox('accent', patchW, patchH, 0.018, patchX, patchY, side * (depth / 2 + 0.012))
     }
   }
 
-  // A small entrance recess and a raised lintel on each street-facing side.
+  // Main entrances face the street on both rows of buildings.
   for (const side of [-1, 1]) {
-    const doorZ = depth * (random() - 0.5) * 0.34
-    const facadeX = side * (width / 2 + 0.035)
-    addBox('secondary', 0.12, 2.18, 1.12, facadeX, 1.12, doorZ)
-    addBox('sign', 0.13, 1.98, 0.92, facadeX + side * 0.045, 1.03, doorZ)
-    addBox('trim', 0.17, 0.12, 1.28, facadeX + side * 0.08, 2.24, doorZ)
-    addBox('metal', 0.08, 0.09, 0.08, facadeX + side * 0.1, 1.05, doorZ + 0.31)
+    const doorX = width * (random() - 0.5) * 0.34
+    const facadeZ = side * (depth / 2 + 0.035)
+    addBox('secondary', 1.12, 2.18, 0.12, doorX, 1.12, facadeZ)
+    addBox('sign', 0.92, 1.98, 0.13, doorX, 1.03, facadeZ + side * 0.045)
+    addBox('trim', 1.28, 0.12, 0.17, doorX, 2.24, facadeZ + side * 0.08)
+    addBox('metal', 0.08, 0.09, 0.08, doorX + 0.31, 1.05, facadeZ + side * 0.1)
   }
 
   for (const [key, geometries] of buckets) {
