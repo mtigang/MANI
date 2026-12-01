@@ -808,7 +808,10 @@ export class Game {
         for (let i = 4; i <= 9; i++) {
           const x = i * 5.6
           jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 5.2, 5.8, 3 + (i % 3), i))
-          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2 + (i % 2), i + 2))
+          // Reserve the building slot nearest Saman for the police station.
+          if (i !== 9) {
+            jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2 + (i % 2), i + 2))
+          }
         }
         await Promise.all(jobs)
       }
@@ -860,68 +863,81 @@ export class Game {
     haze.position.set(cx, 0.4, cz)
     group.add(haze)
 
-    // Side buildings + Grab3D police station (CC0) as the precinct behind the plaza
+    // Keep the side buildings; replace exactly one street-facing building slot
+    // (the former x=52.2, z=6.9 building) with the precinct.
     const bJobs: Promise<void>[] = []
     bJobs.push(addDetailedBuilding(group, chunkColliders, cx - 10.5, cz - 14, 4.5, 4, 3, 7))
     bJobs.push(addDetailedBuilding(group, chunkColliders, cx + 10.5, cz - 14, 4.5, 4, 3, 9))
     await Promise.all(bJobs)
     try {
       const station = await loadModel('assets/models/outdoor/police-station.glb')
-      const box = new THREE.Box3().setFromObject(station)
-      const size = new THREE.Vector3()
-      box.getSize(size)
-      const targetW = 14
-      const s = targetW / Math.max(0.01, size.x)
-      station.scale.setScalar(s)
-      box.setFromObject(station)
-      const center = new THREE.Vector3()
-      box.getCenter(center)
-      station.position.set(cx - center.x, -box.min.y, (cz - 15) - center.z)
-      // Face the plaza (crowd is at +Z relative to building north)
+      const targetX = 52.2
+      const targetZ = 6.9
+      const initialBox = new THREE.Box3().setFromObject(station)
+      const initialSize = new THREE.Vector3()
+      initialBox.getSize(initialSize)
+      const targetW = 5.2
+      const scale = targetW / Math.max(0.01, initialSize.x)
+      station.scale.setScalar(scale)
+      // Rotate before calculating bounds so the model is centered correctly.
       station.rotation.y = Math.PI
+      let stationBounds = new THREE.Box3().setFromObject(station)
+      let stationCenter = new THREE.Vector3()
+      stationBounds.getCenter(stationCenter)
+      station.position.set(targetX - stationCenter.x, -stationBounds.min.y, targetZ - stationCenter.z)
       station.name = 'police_station_glb'
       group.add(station)
-      // Collider footprint
-      const bb = new THREE.Box3().setFromObject(station)
+
+      stationBounds = new THREE.Box3().setFromObject(station)
       chunkColliders.push({
-        minX: bb.min.x + 0.3, maxX: bb.max.x - 0.3,
-        minZ: bb.min.z + 0.3, maxZ: bb.max.z - 0.3
+        minX: stationBounds.min.x + 0.08, maxX: stationBounds.max.x - 0.08,
+        minZ: stationBounds.min.z + 0.08, maxZ: stationBounds.max.z - 0.08
       })
-      // NAJA emblem on facade
-      const najaTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/960px-NAJA.svg.png`)
+
+      // Place the NAJA emblem and Persian precinct sign directly on the street-facing facade.
+      const facadeZ = stationBounds.max.z + 0.045
+      const stationHeight = stationBounds.max.y - stationBounds.min.y
+      const signY = stationBounds.min.y + stationHeight * 0.68
+      const signWidth = Math.min(4.45, targetW * 0.88)
+
+      const najaTex = new THREE.TextureLoader().load(
+        `${import.meta.env.BASE_URL}assets/960px-NAJA.svg.png`
+      )
       najaTex.colorSpace = THREE.SRGBColorSpace
       const emblem = new THREE.Mesh(
-        new THREE.PlaneGeometry(2.2, 2.2),
-        new THREE.MeshBasicMaterial({ map: najaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+        new THREE.PlaneGeometry(0.92, 0.92),
+        new THREE.MeshBasicMaterial({
+          map: najaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false
+        })
       )
-      emblem.position.set(cx, 6.2, cz - 15 + 7.2)
+      emblem.position.set(targetX, signY + 0.98, facadeZ)
       emblem.rotation.y = Math.PI
       group.add(emblem)
-      // Persian precinct sign (covers English POLICE text area)
+
       const canvas = document.createElement('canvas')
       canvas.width = 1024
       canvas.height = 256
       const ctx = canvas.getContext('2d')!
       ctx.fillStyle = '#0c1a2a'
-      ctx.fillRect(0, 0, 1024, 256)
-      ctx.fillStyle = '#e8eef5'
-      ctx.font = 'bold 72px Tahoma, Arial, sans-serif'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.fillStyle = '#ffffff'
+      ctx.font = 'bold 68px Tahoma, Arial, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.direction = 'rtl'
-      ctx.fillText('کلانتری خیابان سلسبیل', 512, 128)
+      ctx.fillText('کلانتری منطقه سلسبیل تهران', canvas.width / 2, canvas.height / 2)
       const signTex = new THREE.CanvasTexture(canvas)
       signTex.colorSpace = THREE.SRGBColorSpace
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(6.5, 1.35),
-        new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(signWidth, 0.86),
+        new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
       )
-      sign.position.set(cx, 4.4, cz - 15 + 7.35)
+      sign.position.set(targetX, signY, facadeZ + 0.008)
       sign.rotation.y = Math.PI
       group.add(sign)
     } catch (e) {
       console.warn('Police station GLB failed', e)
-      await addDetailedBuilding(group, chunkColliders, cx, cz - 14, 8, 5, 3, 8)
+      // Keep the reserved footprint clear rather than spawning a duplicate house.
     }
 
     const rnd = mulberry32(1404)
