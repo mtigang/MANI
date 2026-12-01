@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { AABB } from './Collision'
 import { detectDevice } from '../core/Device'
+import { settings } from '../core/Settings'
 
 /** Shared geometries (created once) */
 const GEO = {
@@ -125,7 +126,7 @@ export function createCrowdHumanoid(
 
   const torso = new THREE.Mesh(GEO.torso, shirt)
   torso.position.set(0, 1.05, 0)
-  torso.castShadow = true
+  torso.castShadow = false
   group.add(torso)
 
   const neck = new THREE.Mesh(GEO.neck, skin)
@@ -135,7 +136,7 @@ export function createCrowdHumanoid(
   const head = new THREE.Group()
   head.position.set(0, 1.58, 0)
   const skull = new THREE.Mesh(GEO.head, skin)
-  skull.castShadow = true
+  skull.castShadow = false
   head.add(skull)
   const hair = new THREE.Mesh(GEO.hair, hairM)
   hair.position.y = 0.05
@@ -158,20 +159,20 @@ export function createCrowdHumanoid(
 
   const armL = new THREE.Mesh(GEO.arm, shirt)
   armL.position.set(0, -0.22, 0)
-  armL.castShadow = true
+  armL.castShadow = false
   shoulderL.add(armL)
   const armR = new THREE.Mesh(GEO.arm, shirt)
   armR.position.set(0, -0.22, 0)
-  armR.castShadow = true
+  armR.castShadow = false
   shoulderR.add(armR)
 
   const legL = new THREE.Mesh(GEO.leg, pants)
   legL.position.set(0, -0.28, 0)
-  legL.castShadow = true
+  legL.castShadow = false
   hipL.add(legL)
   const legR = new THREE.Mesh(GEO.leg, pants)
   legR.position.set(0, -0.28, 0)
-  legR.castShadow = true
+  legR.castShadow = false
   hipR.add(legR)
 
   const shoeL = new THREE.Mesh(GEO.shoe, shoeM)
@@ -418,7 +419,11 @@ export function clearCrowdMembers() {
 }
 
 export function recommendedCrowdCount(): number {
-  return detectDevice() === 'mobile' ? 36 : 70
+  const mobile = detectDevice() === 'mobile'
+  const quality = settings.get().graphicsQuality
+  const desktop = { low: 24, medium: 36, high: 48, ultra: 60 }
+  const handheld = { low: 12, medium: 18, high: 24, ultra: 28 }
+  return mobile ? handheld[quality] : desktop[quality]
 }
 
 /** Clustered placement: groups of 3–8 with path to (samanX,samanZ) kept clear */
