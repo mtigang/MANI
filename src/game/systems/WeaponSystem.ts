@@ -4,8 +4,12 @@ import { audio } from '../core/AudioManager'
 
 /** Muzzle position in the pistol's local space (barrel points toward -Z). */
 const MUZZLE_LOCAL = new THREE.Vector3(0, 0.048, -0.194)
-const VIEW_POS = new THREE.Vector3(0.24, -0.2, -0.48)
-const VIEW_YAW = 0.05
+/** Lower-right first-person hold – sits in the grip hand, barrel toward screen center. */
+const VIEW_POS = new THREE.Vector3(0.22, -0.26, -0.42)
+const VIEW_YAW = 0.12
+const VIEW_PITCH = 0.06
+const VIEW_ROLL = -0.08
+const VIEW_SCALE = 2.55
 const SLIDE_TRAVEL = 0.022
 const SLIDE_TIME = 0.11
 
@@ -82,7 +86,12 @@ export function createGlockModel(): THREE.Group {
     }
   }
   for (let i = 0; i < 3; i++) grip.add(part(0.026, 0.0035, 0.002, dark, 0, -0.028 - i * 0.018, -0.0205, 0))
+  // Magazine base
+  grip.add(part(0.026, 0.018, 0.034, dark, 0, -0.098, 0.002, 0.002))
   g.add(grip)
+
+  // Rear sight rail detail
+  g.add(part(0.018, 0.003, 0.012, dark, 0, 0.068, -0.020, 0.001))
 
   g.userData.slide = slide
   g.userData.trigger = trigger
@@ -92,6 +101,38 @@ export function createGlockModel(): THREE.Group {
     if (m.isMesh) { m.castShadow = true; m.receiveShadow = true }
   })
   return g
+}
+
+
+/** Simple gripping right hand attached under the pistol grip for FPS view. */
+function createGripHand(): THREE.Group {
+  const hand = new THREE.Group()
+  const skin = new THREE.MeshStandardMaterial({ color: 0xc4a07a, roughness: 0.62, metalness: 0.02 })
+  const nail = new THREE.MeshStandardMaterial({ color: 0xb89078, roughness: 0.55 })
+  // Palm wrapped around grip
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 0.09), skin)
+  palm.position.set(0.02, -0.05, -0.02)
+  palm.rotation.z = 0.35
+  hand.add(palm)
+  // Fingers around front of grip
+  for (let i = 0; i < 4; i++) {
+    const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.034, 3, 6), skin)
+    f.position.set(0.038, -0.02 - i * 0.016, -0.04)
+    f.rotation.x = 0.9 + i * 0.05
+    f.rotation.z = 0.15
+    hand.add(f)
+  }
+  // Thumb along left of frame
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.028, 3, 6), skin)
+  thumb.position.set(-0.018, 0.0, -0.01)
+  thumb.rotation.z = -0.9
+  thumb.rotation.x = 0.35
+  hand.add(thumb)
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.008, 6, 6), nail)
+  tip.position.set(-0.028, 0.012, 0.0)
+  hand.add(tip)
+  hand.position.set(0.01, -0.02, -0.02)
+  return hand
 }
 
 function makeFlashTexture(): THREE.CanvasTexture {
@@ -135,7 +176,6 @@ export class WeaponSystem {
   private fovKick = 0
   private baseFov = 0
   private lastNormal: THREE.Vector3 | null = null
-  private audioCtx: AudioContext | null = null
   private readonly raycaster = new THREE.Raycaster()
   private readonly ndc = new THREE.Vector2(0, 0)
 
@@ -172,11 +212,12 @@ export class WeaponSystem {
     this.camera = camera
     if (!this.hasWeapon || this.viewModel) return
     const gun = createGlockModel()
-    gun.scale.setScalar(2.35)
+    gun.scale.setScalar(VIEW_SCALE)
     gun.position.copy(VIEW_POS)
-    gun.rotation.set(0.02, VIEW_YAW, 0)
+    gun.rotation.set(VIEW_PITCH, VIEW_YAW, VIEW_ROLL)
     gun.frustumCulled = false
     gun.renderOrder = 20
+    gun.add(createGripHand())
     gun.traverse((o) => {
       o.frustumCulled = false
       const m = o as THREE.Mesh
@@ -220,7 +261,7 @@ export class WeaponSystem {
     if (gun) {
       const rec = this.recoilPos
       gun.position.set(VIEW_POS.x, VIEW_POS.y + rec * 0.006, VIEW_POS.z + rec * 0.05)
-      gun.rotation.set(rec * 0.22, VIEW_YAW, 0)
+      gun.rotation.set(VIEW_PITCH + rec * 0.22, VIEW_YAW, VIEW_ROLL)
 
       // Slide cycles back and forward; trigger is pulled briefly
       const slide = gun.userData.slide as THREE.Object3D | undefined
@@ -255,63 +296,30 @@ export class WeaponSystem {
     }
   }
 
+  private shotAudio: HTMLAudioElement | null = null
+
   private playShot() {
     try {
-      if (!this.audioCtx) this.audioCtx = new AudioContext()
-      const ctx = this.audioCtx
-      if (ctx.state === 'suspended') void ctx.resume()
-      const now = ctx.currentTime
-
-      const makeNoise = (seconds: number, power: number) => {
-        const len = Math.floor(ctx.sampleRate * seconds)
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate)
-        const d = buf.getChannelData(0)
-        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, power)
-        const src = ctx.createBufferSource()
-        src.buffer = buf
-        return src
+      if (!this.shotAudio) {
+        this.shotAudio = new Audio(`${import.meta.env.BASE_URL}assets/sfx/pistol-shot.mp3`)
+        this.shotAudio.preload = 'auto'
       }
-
-      // Sharp crack
-      const crack = makeNoise(0.3, 3)
-      const hp = ctx.createBiquadFilter()
-      hp.type = 'highpass'
-      hp.frequency.value = 900 + Math.random() * 400
-      const cg = ctx.createGain()
-      cg.gain.setValueAtTime(0.7, now)
-      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.28)
-      crack.connect(hp).connect(cg).connect(ctx.destination)
-
-      // Low thump
-      const osc = ctx.createOscillator()
-      osc.type = 'sine'
-      osc.frequency.setValueAtTime(170 + Math.random() * 20, now)
-      osc.frequency.exponentialRampToValueAtTime(45, now + 0.18)
-      const og = ctx.createGain()
-      og.gain.setValueAtTime(0.8, now)
-      og.gain.exponentialRampToValueAtTime(0.001, now + 0.22)
-      osc.connect(og).connect(ctx.destination)
-
-      // Room tail
-      const tail = makeNoise(0.7, 2)
-      const lp = ctx.createBiquadFilter()
-      lp.type = 'lowpass'
-      lp.frequency.value = 700
-      const tg = ctx.createGain()
-      tg.gain.setValueAtTime(0.25, now)
-      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.65)
-      tail.connect(lp).connect(tg).connect(ctx.destination)
-
-      crack.start(now)
-      tail.start(now)
-      osc.start(now)
-      osc.stop(now + 0.25)
+      const a = this.shotAudio.cloneNode(true) as HTMLAudioElement
+      a.volume = 0.85
+      void a.play().catch(() => {
+        // Fallback if autoplay policy blocks the clone
+        if (this.shotAudio) {
+          this.shotAudio.currentTime = 0
+          this.shotAudio.volume = 0.85
+          void this.shotAudio.play().catch(() => {})
+        }
+      })
     } catch {
       // audio unavailable – ignore
     }
   }
 
-  tryFire(
+  tryFiretryFire(
     camera: THREE.PerspectiveCamera,
     targets: THREE.Object3D[],
     blockers: THREE.Object3D[]
