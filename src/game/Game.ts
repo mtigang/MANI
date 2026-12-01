@@ -876,43 +876,52 @@ export class Game {
       const initialBox = new THREE.Box3().setFromObject(station)
       const initialSize = new THREE.Vector3()
       initialBox.getSize(initialSize)
-      const targetW = 5.2
+      // Match surrounding multi-storey massing (was 5.2 — read as a prop, not a precinct)
+      const targetW = 12.5
       const scale = targetW / Math.max(0.01, initialSize.x)
       station.scale.setScalar(scale)
-      // Rotate before calculating bounds so the model is centered correctly.
       station.rotation.y = Math.PI
+      station.updateMatrixWorld(true)
       let stationBounds = new THREE.Box3().setFromObject(station)
-      let stationCenter = new THREE.Vector3()
+      const stationCenter = new THREE.Vector3()
       stationBounds.getCenter(stationCenter)
       station.position.set(targetX - stationCenter.x, -stationBounds.min.y, targetZ - stationCenter.z)
       station.name = 'police_station_glb'
       group.add(station)
+      station.updateMatrixWorld(true)
 
       stationBounds = new THREE.Box3().setFromObject(station)
       chunkColliders.push({
-        minX: stationBounds.min.x + 0.08, maxX: stationBounds.max.x - 0.08,
-        minZ: stationBounds.min.z + 0.08, maxZ: stationBounds.max.z - 0.08
+        minX: stationBounds.min.x + 0.15, maxX: stationBounds.max.x - 0.15,
+        minZ: stationBounds.min.z + 0.15, maxZ: stationBounds.max.z - 0.15
       })
 
-      // Place the NAJA emblem and Persian precinct sign directly on the street-facing facade.
-      const facadeZ = stationBounds.max.z + 0.045
-      const stationHeight = stationBounds.max.y - stationBounds.min.y
-      const signY = stationBounds.min.y + stationHeight * 0.68
-      const signWidth = Math.min(4.45, targetW * 0.88)
+      // Local bounds so NAJA + sign sit flush on the street facade (children of station)
+      const inv = new THREE.Matrix4().copy(station.matrixWorld).invert()
+      const localBox = stationBounds.clone().applyMatrix4(inv)
+      const localSize = new THREE.Vector3()
+      localBox.getSize(localSize)
+      // After rotation.y = PI, street (+Z world toward plaza) is the local -Z face
+      const facadeLocalZ = localBox.min.z - 0.02
+      const signLocalY = localBox.min.y + localSize.y * 0.62
+      const emblemLocalY = localBox.min.y + localSize.y * 0.78
+      const signWidth = Math.min(localSize.x * 0.72, 8.5)
 
       const najaTex = new THREE.TextureLoader().load(
         `${import.meta.env.BASE_URL}assets/960px-NAJA.svg.png`
       )
       najaTex.colorSpace = THREE.SRGBColorSpace
       const emblem = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.92, 0.92),
+        new THREE.PlaneGeometry(1.35, 1.35),
         new THREE.MeshBasicMaterial({
-          map: najaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false
+          map: najaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         })
       )
-      emblem.position.set(targetX, signY + 0.98, facadeZ)
-      emblem.rotation.y = Math.PI
-      group.add(emblem)
+      emblem.position.set(0, emblemLocalY, facadeLocalZ)
+      // Face the street (+Z world): parent is rotated PI, so plane faces -localZ with rot 0
+      emblem.rotation.set(0, 0, 0)
+      station.add(emblem)
 
       const canvas = document.createElement('canvas')
       canvas.width = 1024
@@ -920,21 +929,34 @@ export class Game {
       const ctx = canvas.getContext('2d')!
       ctx.fillStyle = '#0c1a2a'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.fillStyle = '#ffffff'
-      ctx.font = 'bold 68px Tahoma, Arial, sans-serif'
+      ctx.fillStyle = '#f2f6fa'
+      ctx.font = 'bold 64px Tahoma, "Segoe UI", Arial, sans-serif'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
+      // Canvas often mangles RTL; draw mirrored then un-flip via texture so shaping stays correct
+      const precinctLabel = 'کلانتری خیابان سلسبیل'
+      ctx.save()
+      ctx.translate(canvas.width, 0)
+      ctx.scale(-1, 1)
       ctx.direction = 'rtl'
-      ctx.fillText('کلانتری منطقه سلسبیل تهران', canvas.width / 2, canvas.height / 2)
+      ctx.fillText(precinctLabel, canvas.width / 2, canvas.height / 2)
+      ctx.restore()
       const signTex = new THREE.CanvasTexture(canvas)
       signTex.colorSpace = THREE.SRGBColorSpace
+      signTex.wrapS = THREE.RepeatWrapping
+      signTex.repeat.x = -1
+      signTex.offset.x = 1
+      signTex.needsUpdate = true
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(signWidth, 0.86),
-        new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(signWidth, Math.max(0.9, signWidth * 0.18)),
+        new THREE.MeshBasicMaterial({
+          map: signTex, side: THREE.DoubleSide, transparent: true,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        })
       )
-      sign.position.set(targetX, signY, facadeZ + 0.008)
-      sign.rotation.y = Math.PI
-      group.add(sign)
+      sign.position.set(0, signLocalY, facadeLocalZ - 0.01)
+      sign.rotation.set(0, 0, 0)
+      station.add(sign)
     } catch (e) {
       console.warn('Police station GLB failed', e)
       // Keep the reserved footprint clear rather than spawning a duplicate house.
