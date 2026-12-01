@@ -6,6 +6,7 @@
   --bg-panel: rgba(18, 18, 28, 0.92);
   --text: #f5f5fa;
   --text-dim: #b0b0c0;
+  --subtitle-font-size: 1.05rem;
   --border: rgba(59, 130, 246, 0.45);
   --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   position: absolute;
@@ -619,7 +620,7 @@
   transform: translateX(-50%);
   max-width: 80%;
   text-align: center;
-  font-size: 1.05rem;
+  font-size: var(--subtitle-font-size, 1.05rem);
   color: #f0f0f5;
   text-shadow: 0 2px 12px rgba(0,0,0,0.8);
   pointer-events: none;
@@ -686,3 +687,44 @@
 }
 .inv-hint { opacity: 0.55; font-size: 0.85rem; margin: 0; }
 .inv-sub{opacity:0.5;font-size:0.8rem;margin:8px 0 0}
+
+
+/* Accessibility: persistent subtitle and contrast preferences */
+.subtitles-disabled .subtitle-line { display: none !important; }
+
+.accessibility-high-contrast .subtitle-line {
+  color: #ffffff;
+  background: #000000;
+  border: 2px solid #ffffff;
+  border-radius: 6px;
+  padding: 0.45rem 0.75rem;
+  text-shadow: none;
+}
+
+.accessibility-high-contrast .setting-row label,
+.accessibility-high-contrast .menu-tagline,
+.accessibility-high-contrast .orientation-desc {
+  color: #ffffff;
+}
+
+/* Respect the operating system's reduced-motion preference. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  .orientation-icon,
+  .enter-btn,
+  .enter-btn-glow,
+  .menu-glow {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

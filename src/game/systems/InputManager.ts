@@ -180,15 +180,15 @@ export class InputManager {
     root.id = 'mani-touch-controls'
     root.style.cssText = 'position:fixed;inset:0;z-index:120;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none;'
     root.innerHTML = `
-      <div id="mani-look-zone" aria-label="Drag to look" style="position:absolute;right:0;top:12%;width:56%;height:72%;pointer-events:auto;touch-action:none;"></div>
-      <div id="mani-joystick" aria-label="Movement joystick" style="position:absolute;left:5%;bottom:8%;width:136px;height:136px;border:2px solid rgba(255,255,255,.48);border-radius:50%;background:rgba(15,18,25,.28);pointer-events:auto;touch-action:none;">
+      <div id="mani-look-zone" aria-label="برای چرخاندن دید، بکشید" style="position:absolute;right:0;top:12%;width:56%;height:72%;pointer-events:auto;touch-action:none;"></div>
+      <div id="mani-joystick" aria-label="دسته حرکت" style="position:absolute;left:5%;bottom:8%;width:136px;height:136px;border:2px solid rgba(255,255,255,.48);border-radius:50%;background:rgba(15,18,25,.28);pointer-events:auto;touch-action:none;">
         <div id="mani-joystick-knob" style="position:absolute;left:50%;top:50%;width:54px;height:54px;transform:translate(-50%,-50%);border-radius:50%;background:rgba(235,235,245,.72);border:1px solid rgba(255,255,255,.85);"></div>
       </div>
       <div style="position:absolute;right:5%;bottom:7%;display:flex;gap:12px;align-items:flex-end;pointer-events:none;">
-        <button data-mani-control="run" aria-label="Run" style="pointer-events:auto;width:54px;height:54px;border-radius:50%;border:1px solid #ffffff88;background:#161923aa;color:white;font-size:12px;">دویدن</button>
-        <button data-mani-control="interact" aria-label="Interact" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">تعامل</button>
-        <button data-mani-control="jump" aria-label="Jump or stand" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">بلندشو</button>
-        <button data-mani-control="fire" aria-label="Fire" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ff886688;background:#4a2020aa;color:white;font-size:13px;">شلیک</button>
+        <button data-mani-control="run" aria-label="دویدن" style="pointer-events:auto;width:54px;height:54px;border-radius:50%;border:1px solid #ffffff88;background:#161923aa;color:white;font-size:12px;">دویدن</button>
+        <button data-mani-control="interact" aria-label="تعامل" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">تعامل</button>
+        <button data-mani-control="jump" aria-label="پرش یا ایستادن" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">بلندشو</button>
+        <button data-mani-control="fire" aria-label="شلیک" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ff886688;background:#4a2020aa;color:white;font-size:13px;">شلیک</button>
       </div>
     `
     document.body.appendChild(root)

@@ -8,7 +8,6 @@ export interface StoryFlags {
   leftRoom: boolean
   leftBuilding: boolean
   policeWarned: boolean
-  policeShot: boolean
   samanMsgShown: boolean
   chapterEnded: boolean
 }
@@ -44,7 +43,6 @@ const DEFAULT_FLAGS: StoryFlags = {
   leftRoom: false,
   leftBuilding: false,
   policeWarned: false,
-  policeShot: false,
   samanMsgShown: false,
   chapterEnded: false
 }
