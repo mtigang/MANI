@@ -84,7 +84,8 @@ export class WorldStreamer {
     obj.traverse((o) => {
       const mesh = o as THREE.Mesh
       if (!mesh.isMesh) return
-      mesh.geometry?.dispose()
+      // GLTF and crowd geometries are shared by cached templates/instances.
+      // Disposing them here forces GPU re-upload and shader work when a chunk returns.
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       materials.forEach((material) => material?.dispose())
     })

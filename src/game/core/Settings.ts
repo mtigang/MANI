@@ -117,21 +117,21 @@ export class SettingsManager {
     const mobile = detectDevice() === 'mobile'
     switch (q) {
       case 'low':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.9 : 1))
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.75 : 0.9))
         renderer.shadowMap.enabled = false
         break
       case 'medium':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.0 : 1.25))
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.85 : 1.0))
         renderer.shadowMap.enabled = !mobile
-        renderer.shadowMap.type = 1 // PCF
+        renderer.shadowMap.type = 1 // PCF: lower cost than soft PCF
         break
       case 'high':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.2 : 1.75))
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.95 : 1.25))
         renderer.shadowMap.enabled = !mobile
-        renderer.shadowMap.type = 2 // PCFSoft
+        renderer.shadowMap.type = 1
         break
       case 'ultra':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.35 : 2))
+        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.05 : 1.5))
         renderer.shadowMap.enabled = !mobile
         renderer.shadowMap.type = 2
         break

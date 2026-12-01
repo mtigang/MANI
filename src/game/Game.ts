@@ -97,7 +97,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: settings.get().graphicsQuality === 'ultra',
       powerPreference: 'high-performance'
     })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.device === 'mobile' ? 1.25 : 1.5))
@@ -424,14 +424,16 @@ export class Game {
 
     const dir = new THREE.DirectionalLight(0xd0d8e8, 1.05)
     dir.position.set(10, 20, 8)
-    dir.castShadow = true
-    dir.shadow.mapSize.set(this.device === 'mobile' ? 1024 : 2048, this.device === 'mobile' ? 1024 : 2048)
+    const quality = settings.get().graphicsQuality
+    const shadowSize = this.device === 'mobile' ? 512 : quality === 'ultra' ? 1536 : 1024
+    dir.castShadow = quality !== 'low'
+    dir.shadow.mapSize.set(shadowSize, shadowSize)
     dir.shadow.camera.near = 1
-    dir.shadow.camera.far = 55
-    dir.shadow.camera.left = -22
-    dir.shadow.camera.right = 22
-    dir.shadow.camera.top = 22
-    dir.shadow.camera.bottom = -22
+    dir.shadow.camera.far = 42
+    dir.shadow.camera.left = -17
+    dir.shadow.camera.right = 17
+    dir.shadow.camera.top = 17
+    dir.shadow.camera.bottom = -17
     dir.shadow.bias = -0.0003
     this.scene.add(dir)
 

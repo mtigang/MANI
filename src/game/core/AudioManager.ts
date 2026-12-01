@@ -299,25 +299,33 @@ export class AudioManager {
     this.playFootstep(surface, volScale)
   }
 
-  /** Build 4 noise variants per surface once; reuse forever. */
+  /** Build the footstep timbre once so each step needs only a source and gain node. */
   private ensureFootCache() {
     if (this.footCache || !this.ctx) return
-    const surfaces: FootSurface[] = ['wood', 'ceramic', 'asphalt', 'sidewalk', 'concrete']
-    const durs: Record<FootSurface, number> = {
-      wood: 0.07, ceramic: 0.055, asphalt: 0.085, sidewalk: 0.075, concrete: 0.08
+    const cfg: Record<FootSurface, { dur: number; freq: number; thump: number; vol: number }> = {
+      wood: { dur: 0.07, freq: 620, thump: 112, vol: 0.27 },
+      ceramic: { dur: 0.055, freq: 1050, thump: 155, vol: 0.24 },
+      asphalt: { dur: 0.085, freq: 250, thump: 88, vol: 0.31 },
+      sidewalk: { dur: 0.075, freq: 390, thump: 102, vol: 0.27 },
+      concrete: { dur: 0.08, freq: 310, thump: 94, vol: 0.3 }
     }
     this.footCache = new Map()
-    for (const surface of surfaces) {
+    for (const surface of Object.keys(cfg) as FootSurface[]) {
       const list: AudioBuffer[] = []
-      const dur = durs[surface]
+      const c = cfg[surface]
       for (let variant = 0; variant < 4; variant++) {
-        const bufferSize = Math.floor(this.ctx.sampleRate * dur)
-        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
+        const length = Math.max(1, Math.floor(this.ctx.sampleRate * c.dur))
+        const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate)
         const data = buffer.getChannelData(0)
-        for (let i = 0; i < bufferSize; i++) {
-          const env = Math.exp(-i / (bufferSize * (0.18 + variant * 0.03)))
-          const n = (Math.random() * 2 - 1) * 0.7 + Math.sin(i * (0.3 + variant * 0.05)) * 0.15
-          data[i] = n * env
+        const tone = c.freq * (0.96 + variant * 0.025)
+        const thump = c.thump * (0.97 + variant * 0.02)
+        for (let i = 0; i < length; i++) {
+          const t = i / this.ctx.sampleRate
+          const env = Math.exp(-i / (length * (0.18 + variant * 0.03)))
+          const noise = (Math.random() * 2 - 1) * 0.55
+          const texture = Math.sin(2 * Math.PI * tone * t) * 0.24
+          const low = Math.sin(2 * Math.PI * thump * t) * 0.2
+          data[i] = (noise + texture + low) * env
         }
         list.push(buffer)
       }
@@ -330,54 +338,27 @@ export class AudioManager {
     if (!this.ctx || !this.sfxGain) return
     if (this.ctx.state === 'suspended') void this.ctx.resume()
     this.ensureFootCache()
-    const t = this.ctx.currentTime
-    this.lastFootVariant = (this.lastFootVariant + 1 + Math.floor(Math.random() * 2)) % 4
-    const variant = this.lastFootVariant
 
-    const cfg: Record<FootSurface, { dur: number; freq: number; q: number; type: BiquadFilterType; vol: number }> = {
-      wood: { dur: 0.07, freq: 620 + variant * 35, q: 0.85, type: 'bandpass', vol: 0.27 },
-      ceramic: { dur: 0.055, freq: 1050 + variant * 45, q: 1.0, type: 'bandpass', vol: 0.24 },
-      asphalt: { dur: 0.085, freq: 250 + variant * 24, q: 0.55, type: 'lowpass', vol: 0.31 },
-      sidewalk: { dur: 0.075, freq: 390 + variant * 28, q: 0.65, type: 'bandpass', vol: 0.27 },
-      concrete: { dur: 0.08, freq: 310 + variant * 20, q: 0.5, type: 'lowpass', vol: 0.3 }
-    }
-    const c = cfg[surface]
     const buffers = this.footCache?.get(surface)
-    const buffer = buffers?.[variant]
-    if (!buffer) return
-
+    if (!buffers?.length) return
+    this.lastFootVariant = (this.lastFootVariant + 1 + Math.floor(Math.random() * 2)) % buffers.length
+    const buffer = buffers[this.lastFootVariant]
+    const t = this.ctx.currentTime
     const src = this.ctx.createBufferSource()
+    const gain = this.ctx.createGain()
+    const baseVolume: Record<FootSurface, number> = {
+      wood: 0.27, ceramic: 0.24, asphalt: 0.31, sidewalk: 0.27, concrete: 0.3
+    }
+    const volume = baseVolume[surface] * volScale * (0.85 + Math.random() * 0.3)
     src.buffer = buffer
-    const filter = this.ctx.createBiquadFilter()
-    filter.type = c.type
-    filter.frequency.value = c.freq
-    filter.Q.value = c.q
-    const g = this.ctx.createGain()
-    const vol = c.vol * volScale * (0.85 + Math.random() * 0.3)
-    g.gain.setValueAtTime(vol, t)
-    g.gain.exponentialRampToValueAtTime(0.001, t + c.dur + 0.04)
-    src.connect(filter)
-    filter.connect(g)
-    g.connect(this.sfxGain)
+    gain.gain.setValueAtTime(volume, t)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + buffer.duration + 0.025)
+    src.connect(gain)
+    gain.connect(this.sfxGain)
     src.start(t)
     src.onended = () => {
-      try { src.disconnect(); filter.disconnect(); g.disconnect() } catch { /* */ }
+      try { src.disconnect(); gain.disconnect() } catch { /* */ }
     }
-
-    const thump = this.ctx.createOscillator()
-    thump.type = 'triangle'
-    const thumpFreq: Record<FootSurface, number> = {
-      wood: 112, ceramic: 155, asphalt: 88, sidewalk: 102, concrete: 94
-    }
-    thump.frequency.setValueAtTime(thumpFreq[surface] + variant * 3, t)
-    const thumpGain = this.ctx.createGain()
-    const impact = c.vol * volScale * 0.58
-    thumpGain.gain.setValueAtTime(impact, t)
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11)
-    thump.connect(thumpGain)
-    thumpGain.connect(this.sfxGain)
-    thump.start(t)
-    thump.stop(t + 0.12)
   }
 
   private beep(freq: number, dur: number, vol: number, type: OscillatorType = 'sine') {
