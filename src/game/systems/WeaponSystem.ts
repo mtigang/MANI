@@ -208,6 +208,25 @@ export class WeaponSystem {
     return true
   }
 
+  /** 1 = draw if owned */
+  equip(camera: THREE.PerspectiveCamera) {
+    if (!this.hasWeapon) return false
+    this.equipped = true
+    this.ensureViewModel(camera)
+    if (this.viewModel) this.viewModel.visible = true
+    audio.playClick()
+    return true
+  }
+
+  /** 2 = holster, empty hands */
+  holster() {
+    if (!this.hasWeapon) return false
+    this.equipped = false
+    if (this.viewModel) this.viewModel.visible = false
+    audio.playClick()
+    return true
+  }
+
   ensureViewModel(camera: THREE.PerspectiveCamera) {
     this.camera = camera
     if (!this.hasWeapon || this.viewModel) return
@@ -348,28 +367,58 @@ export class WeaponSystem {
   }
 
   spawnImpact(scene: THREE.Scene, point: THREE.Vector3, normal?: THREE.Vector3) {
-    const n = normal ?? this.lastNormal ?? new THREE.Vector3(0, 0, 1)
-    const markGeo = new THREE.CircleGeometry(0.06, 10)
+    const n = (normal ?? this.lastNormal ?? new THREE.Vector3(0, 0, 1)).clone().normalize()
+    // Scorch / bullet hole
+    const markGeo = new THREE.CircleGeometry(0.045 + Math.random() * 0.025, 12)
     const markMat = new THREE.MeshBasicMaterial({
-      color: 0x1a1a1a, transparent: true, opacity: 0.85, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+      color: 0x151515, transparent: true, opacity: 0.92, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false
     })
     const mark = new THREE.Mesh(markGeo, markMat)
-    mark.position.copy(point).addScaledVector(n, 0.012)
+    mark.position.copy(point).addScaledVector(n, 0.014)
     mark.lookAt(point.clone().add(n))
     scene.add(mark)
 
-    const spark = new THREE.PointLight(0xffaa66, 2.5, 2.5, 2)
-    spark.position.copy(point).addScaledVector(n, 0.05)
+    // Dust / debris chips
+    for (let i = 0; i < 6; i++) {
+      const chip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.012, 0.012, 0.012),
+        new THREE.MeshBasicMaterial({ color: 0xc8b090, transparent: true, opacity: 0.9 })
+      )
+      chip.position.copy(point).addScaledVector(n, 0.03)
+      const vx = (Math.random() - 0.5) * 1.8 + n.x * 0.6
+      const vy = 0.8 + Math.random() * 1.4
+      const vz = (Math.random() - 0.5) * 1.8 + n.z * 0.6
+      scene.add(chip)
+      const t0 = performance.now()
+      const tickChip = () => {
+        const u = (performance.now() - t0) / 450
+        if (u >= 1) {
+          scene.remove(chip)
+          ;(chip.geometry as THREE.BufferGeometry).dispose()
+          ;(chip.material as THREE.Material).dispose()
+          return
+        }
+        chip.position.x += vx * 0.016
+        chip.position.y += (vy - u * 4) * 0.016
+        chip.position.z += vz * 0.016
+        ;(chip.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - u)
+        requestAnimationFrame(tickChip)
+      }
+      requestAnimationFrame(tickChip)
+    }
+
+    const spark = new THREE.PointLight(0xffcc88, 3.2, 2.8, 2)
+    spark.position.copy(point).addScaledVector(n, 0.06)
     scene.add(spark)
     const t0 = performance.now()
     const tick = () => {
-      const u = (performance.now() - t0) / 400
+      const u = (performance.now() - t0) / 280
       if (u >= 1) {
         scene.remove(spark)
         return
       }
-      spark.intensity = 2.5 * (1 - u)
+      spark.intensity = 3.2 * (1 - u)
       requestAnimationFrame(tick)
     }
     requestAnimationFrame(tick)
@@ -377,7 +426,57 @@ export class WeaponSystem {
       scene.remove(mark)
       markGeo.dispose()
       markMat.dispose()
-    }, 8000)
+    }, 12000)
+  }
+
+  /** Brass casing ejected from the right side of the slide. */
+  spawnCasing(scene: THREE.Scene) {
+    if (!this.viewModel || !this.camera) return
+    this.viewModel.updateWorldMatrix(true, false)
+    // Ejection port is on the right of the slide (local +X, near top of frame)
+    const local = new THREE.Vector3(0.04, 0.055, -0.06)
+    const origin = this.viewModel.localToWorld(local.clone())
+    const casing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0045, 0.0045, 0.018, 8),
+      new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.85, roughness: 0.28 })
+    )
+    casing.position.copy(origin)
+    casing.rotation.z = Math.PI / 2
+    scene.add(casing)
+
+    // Camera-relative eject: right + up + slight back
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion)
+    const up = new THREE.Vector3(0, 1, 0)
+    const back = new THREE.Vector3(0, 0, 1).applyQuaternion(this.camera.quaternion)
+    const vel = right.multiplyScalar(1.6 + Math.random() * 0.6)
+      .add(up.multiplyScalar(1.1 + Math.random() * 0.5))
+      .add(back.multiplyScalar(0.15 + Math.random() * 0.2))
+    let spin = 12 + Math.random() * 8
+    const t0 = performance.now()
+    const gravity = 9.5
+    const tick = () => {
+      const elapsed = (performance.now() - t0) / 1000
+      if (elapsed > 0.9) {
+        scene.remove(casing)
+        casing.geometry.dispose()
+        ;(casing.material as THREE.Material).dispose()
+        return
+      }
+      const dt = 1 / 60
+      vel.y -= gravity * dt
+      casing.position.addScaledVector(vel, dt)
+      casing.rotation.x += spin * dt
+      casing.rotation.y += spin * 0.4 * dt
+      if (casing.position.y < 0.02) {
+        casing.position.y = 0.02
+        vel.y *= -0.25
+        vel.x *= 0.6
+        vel.z *= 0.6
+        spin *= 0.5
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
   }
 
   spawnTracer(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3) {

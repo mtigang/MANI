@@ -9,6 +9,7 @@ export class PlayerController {
   speed = 4.2
   runMultiplier = 1.75
   height = 1.6
+  // standHeight tracks the same value for crouch restore
   private sensitivity = 1.0
 
   private gravity = 20
@@ -17,7 +18,10 @@ export class PlayerController {
   private groundY = 0
 
   sitting = false
+  crouching = false
   private sitHeight = 1.05
+  private standHeight = 1.6
+  private crouchHeight = 1.05
 
   /** pixels-to-radians base scale */
   private readonly lookScale = 0.0022
@@ -32,8 +36,21 @@ export class PlayerController {
     this.groundY = y
   }
 
+  setCrouching(v: boolean) {
+    if (this.sitting) return
+    this.crouching = v
+    this.height = v ? this.crouchHeight : this.standHeight
+    this.position.y = this.groundY + this.height
+  }
+
+  toggleCrouch() {
+    this.setCrouching(!this.crouching)
+  }
+
   standUp() {
     this.sitting = false
+    this.crouching = false
+    this.height = this.standHeight
     this.position.y = this.groundY + this.height
   }
 
@@ -70,7 +87,8 @@ export class PlayerController {
     move.addScaledVector(right, this.input.state.right)
     if (move.lengthSq() > 0) move.normalize()
 
-    const spd = this.speed * (this.input.state.run ? this.runMultiplier : 1)
+    const crouchMul = this.crouching ? 0.48 : 1
+    const spd = this.speed * crouchMul * (this.input.state.run && !this.crouching ? this.runMultiplier : 1)
     this.velocity.x = move.x * spd
     this.velocity.z = move.z * spd
 

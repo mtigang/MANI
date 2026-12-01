@@ -10,6 +10,9 @@ export type InputState = {
   pause: boolean
   inventory: boolean
   fire: boolean
+  equipWeapon: boolean
+  holsterWeapon: boolean
+  crouch: boolean
   lookX: number
   lookY: number
 }
@@ -21,7 +24,9 @@ export type InputState = {
 export class InputManager {
   state: InputState = {
     forward: 0, right: 0, run: false, jump: false,
-    interact: false, pause: false, inventory: false, fire: false, lookX: 0, lookY: 0
+    interact: false, pause: false, inventory: false, fire: false,
+    equipWeapon: false, holsterWeapon: false, crouch: false,
+    lookX: 0, lookY: 0
   }
 
   private keys = new Set<string>()
@@ -108,6 +113,9 @@ export class InputManager {
       if (e.code === 'KeyE') this.state.interact = true
       if (e.code === 'KeyI') this.state.inventory = true
       if (e.code === 'KeyF') this.state.fire = true
+      if (e.code === 'Digit1' || e.code === 'Numpad1') this.state.equipWeapon = true
+      if (e.code === 'Digit2' || e.code === 'Numpad2') this.state.holsterWeapon = true
+      if (e.code === 'KeyC') this.state.crouch = true
     }, true)
 
     window.addEventListener('keyup', e => {
@@ -336,6 +344,25 @@ export class InputManager {
     this.state.fire = false
     return f
   }
+
+  consumeEquipWeapon() {
+    const v = this.state.equipWeapon
+    this.state.equipWeapon = false
+    return v
+  }
+
+  consumeHolsterWeapon() {
+    const v = this.state.holsterWeapon
+    this.state.holsterWeapon = false
+    return v
+  }
+
+  consumeCrouch() {
+    const v = this.state.crouch
+    this.state.crouch = false
+    return v
+  }
+
 
   destroy() {
     this.touchRoot?.remove()

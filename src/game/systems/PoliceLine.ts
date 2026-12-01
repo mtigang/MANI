@@ -10,6 +10,8 @@ export class PoliceLine {
   private warned = false
   private nearTime = 0
   private failed = false
+  private strikePhase: 'none' | 'closing' | 'swing' | 'done' = 'none'
+  private strikeT = 0
   private sirenMeshes: THREE.Mesh[] = []
   private sirenLights: THREE.PointLight[] = []
   private officers: THREE.Group[] = []
@@ -95,6 +97,18 @@ export class PoliceLine {
       const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.075, 0.29), dark)
       belt.position.set(0, 0.82, 0.01)
       o.add(belt)
+      // Baton in right hand
+      const batonArm = new THREE.Group()
+      batonArm.position.set(0.32, 1.05, 0.05)
+      const baton = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.022, 0.55, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.55, metalness: 0.15 })
+      )
+      baton.rotation.z = 0.35
+      baton.position.set(0.05, -0.15, 0.12)
+      batonArm.add(baton)
+      o.add(batonArm)
+      o.userData.batonArm = batonArm
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 14), skin)
       head.position.y = 1.62
       o.add(head)
@@ -283,6 +297,8 @@ export class PoliceLine {
     this.failed = false
     this.warned = false
     this.nearTime = 0
+    this.strikePhase = 'none'
+    this.strikeT = 0
     this.officers.forEach((o) => {
       o.userData.alive = true
       o.userData.hp = 100
@@ -366,16 +382,39 @@ export class PoliceLine {
         audio.playPoliceWarn()
       }
       this.nearTime += dt
-      if (this.nearTime > 0.55) {
-        // Officers advance as a group for a short cinematic pressure beat.
+      // Phase 1: close distance with batons ready
+      if (this.nearTime > 0.35 && this.strikePhase === 'none') {
+        this.strikePhase = 'closing'
+        onWarn('نزدیک نشو! وایسا!')
+      }
+      if (this.strikePhase === 'closing' || this.strikePhase === 'none') {
         this.officers.forEach((officer) => {
-          officer.position.x = Math.min(officer.position.x + dt * 0.48, this.lineX + 1.6)
+          officer.position.x = Math.min(officer.position.x + dt * 1.15, this.lineX + 2.4)
+          const arm = officer.userData.batonArm as THREE.Group | undefined
+          if (arm) arm.rotation.x = -0.4
         })
       }
-      if (this.nearTime > 2.2) {
-        this.failed = true
-        onClear()
-        return true
+      if (this.nearTime > 1.6 && this.strikePhase === 'closing') {
+        this.strikePhase = 'swing'
+        this.strikeT = 0
+        onWarn('باتوم!')
+      }
+      if (this.strikePhase === 'swing') {
+        this.strikeT += dt
+        // Animate baton swing on nearest officers
+        this.officers.forEach((officer) => {
+          const arm = officer.userData.batonArm as THREE.Group | undefined
+          if (!arm) return
+          const swing = Math.sin(Math.min(1, this.strikeT * 4) * Math.PI) * 1.2
+          arm.rotation.x = -0.4 - swing
+          arm.rotation.z = swing * 0.5
+        })
+        if (this.strikeT > 0.55) {
+          this.failed = true
+          this.strikePhase = 'done'
+          onClear()
+          return true
+        }
       }
     } else {
       if (this.warned && dist > 7) {
