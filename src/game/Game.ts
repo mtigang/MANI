@@ -90,6 +90,7 @@ export class Game {
   private weaponSys = new WeaponSystem()
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
+  private playerShadow: THREE.Mesh | null = null
   private fpsAccum = 0
   private fpsFrames = 0
 
@@ -101,7 +102,7 @@ export class Game {
     })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.device === 'mobile' ? 1.25 : 1.5))
     this.renderer.setSize(window.innerWidth, window.innerHeight)
-    this.renderer.shadowMap.enabled = this.device !== 'mobile'
+    this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -424,7 +425,7 @@ export class Game {
     const dir = new THREE.DirectionalLight(0xd0d8e8, 1.05)
     dir.position.set(10, 20, 8)
     dir.castShadow = true
-    dir.shadow.mapSize.set(this.device === 'mobile' ? 512 : 1024, this.device === 'mobile' ? 512 : 1024)
+    dir.shadow.mapSize.set(this.device === 'mobile' ? 1024 : 2048, this.device === 'mobile' ? 1024 : 2048)
     dir.shadow.camera.near = 1
     dir.shadow.camera.far = 55
     dir.shadow.camera.left = -22
@@ -554,6 +555,7 @@ export class Game {
       color: 0x88aacc, roughness: 0.2, emissive: 0x334466, emissiveIntensity: 0.35,
       transparent: true, opacity: 0.55, metalness: 0.1
     })
+    glassMat.userData.isGlass = true
     this.addBox(5.85, 2.2, 0, 0.08, 1.8, 2.4, glassMat)
     const winLight = new THREE.PointLight(0x8899bb, 0.7, 10, 1.6)
     winLight.position.set(4.5, 2.2, 0)
@@ -1273,6 +1275,12 @@ export class Game {
       this.fpsFrames = 0
     }
     updateRealisticTV(this.tvGroup, this.tvVideo)
+    if (this.tvVideo && this.tvGroup?.userData.tvPowered) {
+      const d = this.player.position.distanceTo(this.tvGroup.position)
+      // Full volume nearby, silent past ~14m
+      const vol = Math.max(0, Math.min(1, 1 - (d - 2.2) / 12))
+      this.tvVideo.volume = vol * 0.85
+    }
     updateInteractiveWardrobe(this.wardrobeGroup, dt)
     if (this.ending) this.updateEnding(dt)
     const t = this.clock.elapsedTime
@@ -1298,6 +1306,15 @@ export class Game {
     if (this.state === 'playing' && !this.orientation.isBlocking() && !this.chapterLocked) {
       if (!this.storyUI.isPhoneOpen()) {
         this.player.update(dt)
+        if (this.playerShadow) {
+          this.playerShadow.position.set(
+            this.player.position.x,
+            this.player.position.y - this.player.height + 0.95,
+            this.player.position.z
+          )
+          this.playerShadow.rotation.y = this.player.yaw
+          this.playerShadow.visible = this.state === 'playing' && !this.player.sitting
+        }
       }
 
       audio.updateListener(
@@ -1410,6 +1427,15 @@ export class Game {
 
       // FP body
       if (!this.fpBody) this.fpBody = new FirstPersonBody(this.camera)
+      if (!this.playerShadow) {
+        const geo = new THREE.CapsuleGeometry(0.28, 0.95, 4, 8)
+        const mat = new THREE.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.95 })
+        this.playerShadow = new THREE.Mesh(geo, mat)
+        this.playerShadow.castShadow = true
+        this.playerShadow.receiveShadow = false
+        this.scene.add(this.playerShadow)
+      }
+
       this.fpBody.update(dt, this.player.isMoving, this.player.isRunning)
 
       // Weapon draw / holster + crouch
@@ -1454,10 +1480,37 @@ export class Game {
             this.weaponSys.spawnCasing(this.scene)
             if (hit.kind === 'officer' && hit.object) {
               const killed = this.policeLine?.applyHit(hit.object, 100)
-              this.weaponSys.spawnImpact(this.scene, hit.point)
+              this.weaponSys.spawnImpact(this.scene, hit.point, undefined, {
+                kind: 'flesh',
+                attachTo: hit.object
+              })
               if (killed) this.storyUI.showSubtitle('یک مأمور از پا درآمد… بقیه حمله می‌کنند!', 2500)
-            } else if (hit.kind === 'world') {
-              this.weaponSys.spawnImpact(this.scene, hit.point)
+            } else if (hit.kind === 'world' && hit.object) {
+              let glass: THREE.Object3D | null = hit.object
+              let isGlass = false
+              let walk: THREE.Object3D | null = hit.object
+              while (walk) {
+                if (walk.userData.isGlass || walk.userData.tvScreen) { isGlass = true; glass = walk; break }
+                const matRaw = (walk as THREE.Mesh).material
+                const mats = Array.isArray(matRaw) ? matRaw : matRaw ? [matRaw] : []
+                for (const mat of mats) {
+                  const sm = mat as THREE.MeshStandardMaterial
+                  if (sm?.userData?.isGlass) { isGlass = true; glass = walk; break }
+                  if (sm?.color && sm.color.b > sm.color.r * 1.1 && sm.color.b > sm.color.g * 0.9) {
+                    isGlass = true; glass = walk; break
+                  }
+                }
+                if (isGlass) break
+                walk = walk.parent
+              }
+              if (isGlass) {
+                this.weaponSys.spawnImpact(this.scene, hit.point, undefined, { kind: 'glass', attachTo: glass })
+              } else {
+                this.weaponSys.spawnImpact(this.scene, hit.point, undefined, {
+                  kind: 'world',
+                  attachTo: hit.object
+                })
+              }
             } else {
               this.weaponSys.spawnImpact(this.scene, hit.point)
             }

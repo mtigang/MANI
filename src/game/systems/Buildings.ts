@@ -223,6 +223,7 @@ export async function addDetailedBuilding(
     const material = new THREE.MeshStandardMaterial(materialDefs[key])
     materials.set(key, material)
     const mesh = new THREE.Mesh(merged, material)
+    if (key === 'glass') mesh.userData.isGlass = true
     mesh.castShadow = true
     mesh.receiveShadow = true
     mesh.frustumCulled = true
