@@ -858,12 +858,69 @@ export class Game {
     haze.position.set(cx, 0.4, cz)
     group.add(haze)
 
+    // Side buildings + Grab3D police station (CC0) as the precinct behind the plaza
     const bJobs: Promise<void>[] = []
-    for (let i = 0; i < 4; i++) {
-      const bx = cx - 8 + i * 5.2
-      bJobs.push(addDetailedBuilding(group, chunkColliders, bx, cz - 14, 4.5, 4, 3, i + 7))
-    }
+    bJobs.push(addDetailedBuilding(group, chunkColliders, cx - 10.5, cz - 14, 4.5, 4, 3, 7))
+    bJobs.push(addDetailedBuilding(group, chunkColliders, cx + 10.5, cz - 14, 4.5, 4, 3, 9))
     await Promise.all(bJobs)
+    try {
+      const station = await loadModel('assets/models/outdoor/police-station.glb')
+      const box = new THREE.Box3().setFromObject(station)
+      const size = new THREE.Vector3()
+      box.getSize(size)
+      const targetW = 14
+      const s = targetW / Math.max(0.01, size.x)
+      station.scale.setScalar(s)
+      box.setFromObject(station)
+      const center = new THREE.Vector3()
+      box.getCenter(center)
+      station.position.set(cx - center.x, -box.min.y, (cz - 15) - center.z)
+      // Face the plaza (crowd is at +Z relative to building north)
+      station.rotation.y = Math.PI
+      station.name = 'police_station_glb'
+      group.add(station)
+      // Collider footprint
+      const bb = new THREE.Box3().setFromObject(station)
+      chunkColliders.push({
+        minX: bb.min.x + 0.3, maxX: bb.max.x - 0.3,
+        minZ: bb.min.z + 0.3, maxZ: bb.max.z - 0.3
+      })
+      // NAJA emblem on facade
+      const najaTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}assets/960px-NAJA.svg.png`)
+      najaTex.colorSpace = THREE.SRGBColorSpace
+      const emblem = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 2.2),
+        new THREE.MeshBasicMaterial({ map: najaTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+      )
+      emblem.position.set(cx, 6.2, cz - 15 + 7.2)
+      emblem.rotation.y = Math.PI
+      group.add(emblem)
+      // Persian precinct sign (covers English POLICE text area)
+      const canvas = document.createElement('canvas')
+      canvas.width = 1024
+      canvas.height = 256
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = '#0c1a2a'
+      ctx.fillRect(0, 0, 1024, 256)
+      ctx.fillStyle = '#e8eef5'
+      ctx.font = 'bold 72px Tahoma, Arial, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.direction = 'rtl'
+      ctx.fillText('کلانتری خیابان سلسبیل', 512, 128)
+      const signTex = new THREE.CanvasTexture(canvas)
+      signTex.colorSpace = THREE.SRGBColorSpace
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(6.5, 1.35),
+        new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide })
+      )
+      sign.position.set(cx, 4.4, cz - 15 + 7.35)
+      sign.rotation.y = Math.PI
+      group.add(sign)
+    } catch (e) {
+      console.warn('Police station GLB failed', e)
+      await addDetailedBuilding(group, chunkColliders, cx, cz - 14, 8, 5, 3, 8)
+    }
 
     const rnd = mulberry32(1404)
     const n = recommendedCrowdCount()
@@ -956,9 +1013,9 @@ export class Game {
     this.camShake = 2.8
     // Muzzle-direction flash (player hit)
     const flash = document.createElement('div')
-    flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 40%,#fff8e8 0%,#ff2200 35%,#050609 75%);opacity:0.95;z-index:285;pointer-events:none'
+    flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 55%,#2a2a32 0%,#0a0a10 70%);opacity:0.88;z-index:285;pointer-events:none'
     this.uiRoot.appendChild(flash)
-    this.storyUI.showSubtitle('شلیک!  ·  اصابت', 1800)
+    this.storyUI.showSubtitle('ضربه باتوم  ·  به زمین افتادی', 2200)
     const overlay = document.createElement('div')
     overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:286;pointer-events:none;transition:opacity .7s ease'
     this.uiRoot.appendChild(overlay)
@@ -1354,6 +1411,22 @@ export class Game {
       // FP body
       if (!this.fpBody) this.fpBody = new FirstPersonBody(this.camera)
       this.fpBody.update(dt, this.player.isMoving, this.player.isRunning)
+
+      // Weapon draw / holster + crouch
+      if (this.input.consumeEquipWeapon()) {
+        if (this.weaponSys.owned) {
+          this.weaponSys.equip(this.camera)
+          this.fpBody.setArmed(true)
+        }
+      }
+      if (this.input.consumeHolsterWeapon()) {
+        this.weaponSys.holster()
+        this.fpBody.setArmed(false)
+      }
+      if (this.input.consumeCrouch()) {
+        this.player.toggleCrouch()
+      }
+
       this.fpBody.setArmed(this.weaponSys.isEquipped)
       this.weaponSys.ensureViewModel(this.camera)
       this.weaponSys.update(dt)
@@ -1378,11 +1451,14 @@ export class Game {
           if (hit) {
             notifyCrowdShot(origin.x, origin.z)
             this.weaponSys.spawnTracer(this.scene, origin, hit.point)
+            this.weaponSys.spawnCasing(this.scene)
             if (hit.kind === 'officer' && hit.object) {
               const killed = this.policeLine?.applyHit(hit.object, 100)
               this.weaponSys.spawnImpact(this.scene, hit.point)
               if (killed) this.storyUI.showSubtitle('یک مأمور از پا درآمد… بقیه حمله می‌کنند!', 2500)
             } else if (hit.kind === 'world') {
+              this.weaponSys.spawnImpact(this.scene, hit.point)
+            } else {
               this.weaponSys.spawnImpact(this.scene, hit.point)
             }
           }
