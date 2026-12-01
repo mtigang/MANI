@@ -28,7 +28,6 @@ export class StoryManager {
     leftRoom: false,
     leftBuilding: false,
     policeWarned: false,
-    policeShot: false,
     samanMsgShown: false,
     chapterEnded: false
   }
@@ -47,7 +46,6 @@ export class StoryManager {
       leftRoom: false,
       leftBuilding: false,
       policeWarned: false,
-      policeShot: false,
       samanMsgShown: false,
       chapterEnded: false,
       ...flags
@@ -79,7 +77,6 @@ export class StoryManager {
       leftRoom: false,
       leftBuilding: false,
       policeWarned: false,
-      policeShot: false,
       samanMsgShown: false,
       chapterEnded: false
     }

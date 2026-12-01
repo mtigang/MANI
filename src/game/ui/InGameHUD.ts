@@ -8,7 +8,7 @@ export class InGameHUD {
     this.root = document.createElement('div')
     this.root.className = 'in-game-hud hidden'
     this.root.innerHTML = `
-      <button class="hud-menu-btn" type="button" aria-label="Menu" title="منو">
+      <button class="hud-menu-btn" type="button" aria-label="منو" title="منو">
         <span class="hud-menu-icon">
           <span></span><span></span><span></span>
         </span>

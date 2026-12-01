@@ -1,4 +1,4 @@
-import { settings, GraphicsQuality } from '../core/Settings'
+import { settings, GraphicsQuality, SubtitleSize } from '../core/Settings'
 
 export class SettingsPanel {
   private root: HTMLDivElement
@@ -48,6 +48,25 @@ export class SettingsPanel {
           <input type="range" id="touch" min="20" max="200" value="100" />
         </div>
 
+        <div class="setting-row">
+          <label for="subtitle-size">اندازه زیرنویس</label>
+          <select id="subtitle-size">
+            <option value="small">کوچک</option>
+            <option value="medium">متوسط</option>
+            <option value="large">بزرگ</option>
+          </select>
+        </div>
+
+        <div class="setting-row toggle-row">
+          <label>نمایش زیرنویس</label>
+          <div class="toggle" id="subtitles-enabled" role="switch" aria-checked="true"></div>
+        </div>
+
+        <div class="setting-row toggle-row">
+          <label>حالت کنتراست بالا</label>
+          <div class="toggle" id="high-contrast" role="switch" aria-checked="false"></div>
+        </div>
+
         <div class="setting-row toggle-row">
           <label>Fullscreen</label>
           <div class="toggle" id="fullscreen" role="switch" aria-checked="false"></div>
@@ -72,6 +91,9 @@ export class SettingsPanel {
     const mouse = this.root.querySelector('#mouse') as HTMLInputElement
     const touch = this.root.querySelector('#touch') as HTMLInputElement
     const fullscreen = this.root.querySelector('#fullscreen') as HTMLDivElement
+    const subtitleSize = this.root.querySelector('#subtitle-size') as HTMLSelectElement
+    const subtitlesEnabled = this.root.querySelector('#subtitles-enabled') as HTMLDivElement
+    const highContrast = this.root.querySelector('#high-contrast') as HTMLDivElement
     const resetBtn = this.root.querySelector('#reset') as HTMLButtonElement
     const backBtn = this.root.querySelector('#back') as HTMLButtonElement
 
@@ -102,6 +124,24 @@ export class SettingsPanel {
       const v = Number(touch.value) / 100
       settings.set('touchSensitivity', v)
       this.root.querySelector('#val-touch')!.textContent = v.toFixed(1)
+    })
+    subtitleSize.addEventListener('change', () => {
+      settings.set('subtitleSize', subtitleSize.value as SubtitleSize)
+      this.applyAccessibilitySettings()
+    })
+    subtitlesEnabled.addEventListener('click', () => {
+      const next = !settings.get().subtitlesEnabled
+      settings.set('subtitlesEnabled', next)
+      subtitlesEnabled.classList.toggle('on', next)
+      subtitlesEnabled.setAttribute('aria-checked', String(next))
+      this.applyAccessibilitySettings()
+    })
+    highContrast.addEventListener('click', () => {
+      const next = !settings.get().highContrast
+      settings.set('highContrast', next)
+      highContrast.classList.toggle('on', next)
+      highContrast.setAttribute('aria-checked', String(next))
+      this.applyAccessibilitySettings()
     })
     fullscreen.addEventListener('click', () => {
       const next = !settings.get().fullscreen
@@ -137,6 +177,9 @@ export class SettingsPanel {
     const mouse = this.root.querySelector('#mouse') as HTMLInputElement
     const touch = this.root.querySelector('#touch') as HTMLInputElement
     const fullscreen = this.root.querySelector('#fullscreen') as HTMLDivElement
+    const subtitleSize = this.root.querySelector('#subtitle-size') as HTMLSelectElement
+    const subtitlesEnabled = this.root.querySelector('#subtitles-enabled') as HTMLDivElement
+    const highContrast = this.root.querySelector('#high-contrast') as HTMLDivElement
 
     master.value = String(Math.round(s.masterVolume * 100))
     music.value = String(Math.round(s.musicVolume * 100))
@@ -146,12 +189,27 @@ export class SettingsPanel {
     touch.value = String(Math.round(s.touchSensitivity * 100))
     fullscreen.classList.toggle('on', s.fullscreen)
     fullscreen.setAttribute('aria-checked', String(s.fullscreen))
+    subtitleSize.value = s.subtitleSize
+    subtitlesEnabled.classList.toggle('on', s.subtitlesEnabled)
+    subtitlesEnabled.setAttribute('aria-checked', String(s.subtitlesEnabled))
+    highContrast.classList.toggle('on', s.highContrast)
+    highContrast.setAttribute('aria-checked', String(s.highContrast))
+    this.applyAccessibilitySettings()
 
     this.root.querySelector('#val-master')!.textContent = `${master.value}%`
     this.root.querySelector('#val-music')!.textContent = `${music.value}%`
     this.root.querySelector('#val-sfx')!.textContent = `${sfx.value}%`
     this.root.querySelector('#val-mouse')!.textContent = s.mouseSensitivity.toFixed(1)
     this.root.querySelector('#val-touch')!.textContent = s.touchSensitivity.toFixed(1)
+  }
+
+  private applyAccessibilitySettings() {
+    const s = settings.get()
+    const root = document.documentElement
+    root.style.setProperty('--subtitle-font-size',
+      s.subtitleSize === 'small' ? '0.85rem' : s.subtitleSize === 'large' ? '1.35rem' : '1.05rem')
+    root.classList.toggle('subtitles-disabled', !s.subtitlesEnabled)
+    root.classList.toggle('accessibility-high-contrast', s.highContrast)
   }
 
   show() {

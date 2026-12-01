@@ -1,6 +1,7 @@
 import { detectDevice } from './Device'
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra'
+export type SubtitleSize = 'small' | 'medium' | 'large'
 
 export interface GameSettings {
   masterVolume: number
@@ -10,6 +11,9 @@ export interface GameSettings {
   mouseSensitivity: number
   touchSensitivity: number
   fullscreen: boolean
+  subtitleSize: SubtitleSize
+  subtitlesEnabled: boolean
+  highContrast: boolean
 }
 
 const DEFAULTS: GameSettings = {
@@ -19,7 +23,10 @@ const DEFAULTS: GameSettings = {
   graphicsQuality: 'high',
   mouseSensitivity: 1.0,
   touchSensitivity: 1.0,
-  fullscreen: false
+  fullscreen: false,
+  subtitleSize: 'medium',
+  subtitlesEnabled: true,
+  highContrast: false
 }
 
 const STORAGE_KEY = 'mani-settings-v1'
@@ -52,7 +59,12 @@ export class SettingsManager {
           : (detectDevice() === 'mobile' ? 'medium' : DEFAULTS.graphicsQuality),
         mouseSensitivity: numberInRange(parsed.mouseSensitivity, DEFAULTS.mouseSensitivity, 0.3, 2.5),
         touchSensitivity: numberInRange(parsed.touchSensitivity, DEFAULTS.touchSensitivity, 0.3, 2.5),
-        fullscreen: typeof parsed.fullscreen === 'boolean' ? parsed.fullscreen : false
+        fullscreen: typeof parsed.fullscreen === 'boolean' ? parsed.fullscreen : false,
+        subtitleSize: (['small', 'medium', 'large'] as SubtitleSize[]).includes(parsed.subtitleSize as SubtitleSize)
+          ? parsed.subtitleSize as SubtitleSize
+          : DEFAULTS.subtitleSize,
+        subtitlesEnabled: typeof parsed.subtitlesEnabled === 'boolean' ? parsed.subtitlesEnabled : DEFAULTS.subtitlesEnabled,
+        highContrast: typeof parsed.highContrast === 'boolean' ? parsed.highContrast : DEFAULTS.highContrast
       }
     } catch {
       return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
