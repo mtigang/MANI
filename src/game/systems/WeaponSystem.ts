@@ -296,29 +296,6 @@ export class WeaponSystem {
     }
   }
 
-  private shotAudio: HTMLAudioElement | null = null
-
-  private playShot() {
-    try {
-      if (!this.shotAudio) {
-        this.shotAudio = new Audio(`${import.meta.env.BASE_URL}assets/sfx/pistol-shot.mp3`)
-        this.shotAudio.preload = 'auto'
-      }
-      const a = this.shotAudio.cloneNode(true) as HTMLAudioElement
-      a.volume = 0.85
-      void a.play().catch(() => {
-        // Fallback if autoplay policy blocks the clone
-        if (this.shotAudio) {
-          this.shotAudio.currentTime = 0
-          this.shotAudio.volume = 0.85
-          void this.shotAudio.play().catch(() => {})
-        }
-      })
-    } catch {
-      // audio unavailable – ignore
-    }
-  }
-
   tryFire(
     camera: THREE.PerspectiveCamera,
     targets: THREE.Object3D[],
@@ -340,7 +317,7 @@ export class WeaponSystem {
     }
     if (this.fovKick <= 0.001) this.baseFov = camera.fov
     this.fovKick = 1
-    this.playShot()
+    audio.playPistolShot()
 
     this.raycaster.setFromCamera(this.ndc, camera)
     this.raycaster.far = 70

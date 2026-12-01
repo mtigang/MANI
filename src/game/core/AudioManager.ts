@@ -2,6 +2,9 @@ import { settings, GameSettings } from './Settings'
 
 export type FootSurface = 'wood' | 'ceramic' | 'asphalt' | 'sidewalk' | 'concrete'
 
+/** Pre-built footstep noise buffers: surface -> variants */
+type FootCache = Map<FootSurface, AudioBuffer[]>
+
 export class AudioManager {
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
@@ -13,6 +16,21 @@ export class AudioManager {
   private lastFootVariant = 0
   private wasMoving = false
   private menuAudio: HTMLAudioElement | null = null
+  private menuWanted = false
+
+  /** Decoded one-shot SFX (pistol etc.) */
+  private bufferCache = new Map<string, AudioBuffer>()
+  private bufferLoading = new Map<string, Promise<AudioBuffer | null>>()
+  private footCache: FootCache | null = null
+
+  /** Throttle 3D listener updates (listener is expensive on some mobile browsers). */
+  private listenerAccum = 0
+  private lastListener = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }
+
+  private crowdNodes: { filter: BiquadFilterNode; gain: GainNode; osc: OscillatorNode[] } | null = null
+  private sirenOsc: OscillatorNode[] = []
+  private sirenPanner: PannerNode | null = null
+  private sirenInterval: number | null = null
 
   constructor() {
     settings.onChange(s => this.applyVolumes(s))
@@ -30,6 +48,8 @@ export class AudioManager {
     this.sfxGain.connect(this.master)
     this.master.connect(this.ctx.destination)
     this.applyVolumes(settings.get())
+    // Warm common SFX without blocking the main thread
+    void this.preloadBuffer('sfx/pistol-shot.mp3')
   }
 
   applyVolumes(s: GameSettings) {
@@ -37,6 +57,7 @@ export class AudioManager {
     this.master.gain.value = s.masterVolume
     this.musicGain.gain.value = s.musicVolume * 0.4
     this.sfxGain.gain.value = s.sfxVolume
+    this.setMenuMusicVolume(s.musicVolume)
   }
 
   private async resume() {
@@ -44,16 +65,86 @@ export class AudioManager {
     if (this.ctx?.state === 'suspended') await this.ctx.resume()
   }
 
-  /** Keep Web Audio's listener aligned with the first-person camera. */
-  updateListener(x: number, y: number, z: number, yaw: number, pitch: number) {
+  /** Decode once and cache. Safe to call many times. */
+  private async preloadBuffer(relPath: string): Promise<AudioBuffer | null> {
+    this.ensure()
+    if (!this.ctx) return null
+    if (this.bufferCache.has(relPath)) return this.bufferCache.get(relPath)!
+    const pending = this.bufferLoading.get(relPath)
+    if (pending) return pending
+    const job = (async () => {
+      try {
+        const url = `${import.meta.env.BASE_URL}assets/${relPath}`
+        const res = await fetch(url)
+        if (!res.ok) return null
+        const arr = await res.arrayBuffer()
+        const buf = await this.ctx!.decodeAudioData(arr.slice(0))
+        this.bufferCache.set(relPath, buf)
+        return buf
+      } catch {
+        return null
+      } finally {
+        this.bufferLoading.delete(relPath)
+      }
+    })()
+    this.bufferLoading.set(relPath, job)
+    return job
+  }
+
+  /** Play a decoded buffer through the SFX bus. Overlap-safe (no cloneNode). */
+  private playBuffer(buf: AudioBuffer, volume = 1, rate = 1) {
+    if (!this.ctx || !this.sfxGain) return
+    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    const t = this.ctx.currentTime
+    const src = this.ctx.createBufferSource()
+    src.buffer = buf
+    src.playbackRate.value = rate
+    const g = this.ctx.createGain()
+    const v = Math.max(0.001, volume)
+    g.gain.setValueAtTime(v, t)
+    src.connect(g)
+    g.connect(this.sfxGain)
+    src.start(t)
+    // Drop nodes after end – no manual dispose needed for BufferSource
+    src.onended = () => {
+      try { src.disconnect(); g.disconnect() } catch { /* */ }
+    }
+  }
+
+  /** Pistol one-shot from uploaded asset (pre-decoded). */
+  playPistolShot() {
+    this.ensure()
+    if (this.ctx?.state === 'suspended') void this.ctx.resume()
+    const cached = this.bufferCache.get('sfx/pistol-shot.mp3')
+    if (cached) {
+      // Slight rate variance so rapid fire does not sound robotic
+      const rate = 0.96 + Math.random() * 0.08
+      this.playBuffer(cached, 0.9, rate)
+      return
+    }
+    void this.preloadBuffer('sfx/pistol-shot.mp3').then((buf) => {
+      if (buf) this.playBuffer(buf, 0.9, 0.98 + Math.random() * 0.04)
+    })
+  }
+
+  /** Keep Web Audio's listener aligned with the first-person camera (throttled). */
+  updateListener(x: number, y: number, z: number, yaw: number, pitch: number, dt = 0.016) {
     this.ensure()
     if (!this.ctx) return
+    this.listenerAccum += dt
+    const moved =
+      Math.abs(x - this.lastListener.x) + Math.abs(z - this.lastListener.z) +
+      Math.abs(yaw - this.lastListener.yaw) > 0.002
+    if (this.listenerAccum < 0.05 && !moved) return
+    this.listenerAccum = 0
+    this.lastListener = { x, y, z, yaw, pitch }
+
     const listener = this.ctx.listener
     const t = this.ctx.currentTime
     const forwardX = -Math.sin(yaw) * Math.cos(pitch)
     const forwardY = Math.sin(pitch)
     const forwardZ = -Math.cos(yaw) * Math.cos(pitch)
-    const set = (param: AudioParam, value: number) => param.setTargetAtTime(value, t, 0.035)
+    const set = (param: AudioParam, value: number) => param.setTargetAtTime(value, t, 0.04)
     set(listener.positionX, x)
     set(listener.positionY, y)
     set(listener.positionZ, z)
@@ -64,11 +155,6 @@ export class AudioManager {
     set(listener.upY, 1)
     set(listener.upZ, 0)
   }
-
-
-  /** Soft violin for intro/menu screens */
-
-  private crowdNodes: { filter: BiquadFilterNode; gain: GainNode; osc: OscillatorNode[] } | null = null
 
   /** Positional protest murmur – louder near plaza, lowpassed when far */
   updateCrowdAmbience(px: number, pz: number, cx: number, cz: number) {
@@ -114,16 +200,23 @@ export class AudioManager {
 
   playMenuMusic() {
     try {
+      this.menuWanted = true
       if (!this.menuAudio) {
         this.menuAudio = new Audio(`${import.meta.env.BASE_URL}assets/menu-music.mp3`)
         this.menuAudio.loop = true
-        this.menuAudio.volume = 0.18
+        this.menuAudio.preload = 'metadata'
+        this.setMenuMusicVolume(settings.get().musicVolume)
       }
-      void this.menuAudio.play().catch(() => {})
+      void this.menuAudio.play().then(() => {
+        if (!this.menuWanted) {
+          this.menuAudio?.pause()
+        }
+      }).catch(() => {})
     } catch { /* ignore */ }
   }
 
   stopMenuMusic() {
+    this.menuWanted = false
     if (this.menuAudio) {
       this.menuAudio.pause()
       this.menuAudio.currentTime = 0
@@ -153,27 +246,18 @@ export class AudioManager {
     }
     makeOsc('sine', 55, 0.18)
     makeOsc('sine', 82.5, 0.1)
-    makeOsc('triangle', 165, 0.035)
-    const pad = makeOsc('sine', 220, 0.03)
-    const lfo = this.ctx.createOscillator()
-    lfo.frequency.value = 0.07
-    const lfoG = this.ctx.createGain()
-    lfoG.gain.value = 0.025
-    lfo.connect(lfoG)
-    lfoG.connect(pad.gain)
-    lfo.start(t)
-    this.ambientNodes.push(lfo, lfoG)
+    makeOsc('triangle', 110, 0.06)
   }
 
   stopAmbient() {
-    this.ambientNodes.forEach(n => {
+    for (const n of this.ambientNodes) {
       try {
         if ('stop' in n && typeof (n as OscillatorNode).stop === 'function') {
-          ;(n as OscillatorNode).stop()
+          (n as OscillatorNode).stop()
         }
         n.disconnect()
-      } catch { /* ignore */ }
-    })
+      } catch { /* */ }
+    }
     this.ambientNodes = []
     this.ambientStarted = false
   }
@@ -192,7 +276,6 @@ export class AudioManager {
     setTimeout(() => this.beep(420, 0.1, 0.07, 'square'), 50)
   }
 
-  /** Soft warning voice-like tone when approaching police */
   playPoliceWarn() {
     this.beep(340, 0.15, 0.14, 'sawtooth')
     setTimeout(() => this.beep(280, 0.2, 0.12, 'sawtooth'), 120)
@@ -205,25 +288,49 @@ export class AudioManager {
       this.wasMoving = false
       return
     }
-    // Restart phase when starting to move so first step is immediate-ish
     if (!this.wasMoving) {
       this.footTimer = 0.08
       this.wasMoving = true
     }
     this.footTimer -= dt
     if (this.footTimer > 0) return
-    // Interval depends on speed
     this.footTimer = running ? 0.28 : 0.42
     const volScale = running ? 1.2 : 1.0
     this.playFootstep(surface, volScale)
   }
 
+  /** Build 4 noise variants per surface once; reuse forever. */
+  private ensureFootCache() {
+    if (this.footCache || !this.ctx) return
+    const surfaces: FootSurface[] = ['wood', 'ceramic', 'asphalt', 'sidewalk', 'concrete']
+    const durs: Record<FootSurface, number> = {
+      wood: 0.07, ceramic: 0.055, asphalt: 0.085, sidewalk: 0.075, concrete: 0.08
+    }
+    this.footCache = new Map()
+    for (const surface of surfaces) {
+      const list: AudioBuffer[] = []
+      const dur = durs[surface]
+      for (let variant = 0; variant < 4; variant++) {
+        const bufferSize = Math.floor(this.ctx.sampleRate * dur)
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
+        const data = buffer.getChannelData(0)
+        for (let i = 0; i < bufferSize; i++) {
+          const env = Math.exp(-i / (bufferSize * (0.18 + variant * 0.03)))
+          const n = (Math.random() * 2 - 1) * 0.7 + Math.sin(i * (0.3 + variant * 0.05)) * 0.15
+          data[i] = n * env
+        }
+        list.push(buffer)
+      }
+      this.footCache.set(surface, list)
+    }
+  }
+
   private playFootstep(surface: FootSurface, volScale: number) {
     this.ensure()
     if (!this.ctx || !this.sfxGain) return
-    if (this.ctx.state === 'suspended') this.ctx.resume()
+    if (this.ctx.state === 'suspended') void this.ctx.resume()
+    this.ensureFootCache()
     const t = this.ctx.currentTime
-    // Vary duration and filter per surface + variant
     this.lastFootVariant = (this.lastFootVariant + 1 + Math.floor(Math.random() * 2)) % 4
     const variant = this.lastFootVariant
 
@@ -235,15 +342,10 @@ export class AudioManager {
       concrete: { dur: 0.08, freq: 310 + variant * 20, q: 0.5, type: 'lowpass', vol: 0.3 }
     }
     const c = cfg[surface]
-    const bufferSize = Math.floor(this.ctx.sampleRate * c.dur)
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate)
-    const data = buffer.getChannelData(0)
-    // Layered noise envelope – less mechanical
-    for (let i = 0; i < bufferSize; i++) {
-      const env = Math.exp(-i / (bufferSize * (0.18 + variant * 0.03)))
-      const n = (Math.random() * 2 - 1) * 0.7 + Math.sin(i * (0.3 + variant * 0.05)) * 0.15
-      data[i] = n * env
-    }
+    const buffers = this.footCache?.get(surface)
+    const buffer = buffers?.[variant]
+    if (!buffer) return
+
     const src = this.ctx.createBufferSource()
     src.buffer = buffer
     const filter = this.ctx.createBiquadFilter()
@@ -258,8 +360,10 @@ export class AudioManager {
     filter.connect(g)
     g.connect(this.sfxGain)
     src.start(t)
+    src.onended = () => {
+      try { src.disconnect(); filter.disconnect(); g.disconnect() } catch { /* */ }
+    }
 
-    // Low-frequency heel impact layered under the surface texture.
     const thump = this.ctx.createOscillator()
     thump.type = 'triangle'
     const thumpFreq: Record<FootSurface, number> = {
@@ -279,7 +383,7 @@ export class AudioManager {
   private beep(freq: number, dur: number, vol: number, type: OscillatorType = 'sine') {
     this.ensure()
     if (!this.ctx || !this.sfxGain) return
-    if (this.ctx.state === 'suspended') this.ctx.resume()
+    if (this.ctx.state === 'suspended') void this.ctx.resume()
     const t = this.ctx.currentTime
     const o = this.ctx.createOscillator()
     o.type = type
@@ -292,10 +396,6 @@ export class AudioManager {
     o.start(t)
     o.stop(t + dur + 0.02)
   }
-
-  private sirenOsc: OscillatorNode[] = []
-  private sirenPanner: PannerNode | null = null
-  private sirenInterval: number | null = null
 
   async playSiren(getPos: () => { x: number; y: number; z: number }) {
     await this.resume()
@@ -313,8 +413,8 @@ export class AudioManager {
     o1.type = 'sawtooth'
     o1.frequency.value = 680
     const o2 = this.ctx.createOscillator()
-    o2.type = 'square'
-    o2.frequency.value = 920
+    o2.type = 'sawtooth'
+    o2.frequency.value = 860
     o1.connect(g)
     o2.connect(g)
     g.connect(panner)
@@ -323,22 +423,17 @@ export class AudioManager {
     o2.start()
     this.sirenOsc = [o1, o2]
     this.sirenPanner = panner
-    let up = true
+    let flip = false
     this.sirenInterval = window.setInterval(() => {
-      if (!this.ctx) return
-      const f = up ? 980 : 620
-      up = !up
-      try {
-        o1.frequency.setTargetAtTime(f, this.ctx.currentTime, 0.08)
-        o2.frequency.setTargetAtTime(f * 1.3, this.ctx.currentTime, 0.08)
-      } catch { /* ignore */ }
-      const pos = getPos()
-      if (pos && this.sirenPanner) {
-        this.sirenPanner.positionX.value = pos.x
-        this.sirenPanner.positionY.value = pos.y + 1.5
-        this.sirenPanner.positionZ.value = pos.z
-      }
-    }, 350) as unknown as number
+      if (!this.ctx || !this.sirenPanner) return
+      flip = !flip
+      o1.frequency.setTargetAtTime(flip ? 720 : 640, this.ctx.currentTime, 0.08)
+      o2.frequency.setTargetAtTime(flip ? 900 : 800, this.ctx.currentTime, 0.08)
+      const p = getPos()
+      this.sirenPanner.positionX.setValueAtTime(p.x, this.ctx.currentTime)
+      this.sirenPanner.positionY.setValueAtTime(p.y, this.ctx.currentTime)
+      this.sirenPanner.positionZ.setValueAtTime(p.z, this.ctx.currentTime)
+    }, 420)
   }
 
   stopSiren() {
@@ -346,9 +441,14 @@ export class AudioManager {
       clearInterval(this.sirenInterval)
       this.sirenInterval = null
     }
-    this.sirenOsc.forEach(o => { try { o.stop() } catch { /* */ } })
+    for (const o of this.sirenOsc) {
+      try { o.stop(); o.disconnect() } catch { /* */ }
+    }
     this.sirenOsc = []
-    this.sirenPanner = null
+    if (this.sirenPanner) {
+      try { this.sirenPanner.disconnect() } catch { /* */ }
+      this.sirenPanner = null
+    }
   }
 }
 
