@@ -110,32 +110,25 @@ export class SettingsManager {
     this.listeners.forEach(l => l(snap))
   }
 
-  /** Apply graphics quality to a Three.js renderer */
+  /** Apply quality-aware render resolution and shadow settings. Lower render
+   * resolution is especially important on high-DPI displays: GPU work scales
+   * with the square of the pixel ratio. */
   applyToRenderer(renderer: import('three').WebGLRenderer) {
     const q = this.settings.graphicsQuality
     const dpr = window.devicePixelRatio || 1
     const mobile = detectDevice() === 'mobile'
-    switch (q) {
-      case 'low':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 0.9 : 1))
-        renderer.shadowMap.enabled = false
-        break
-      case 'medium':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.0 : 1.25))
-        renderer.shadowMap.enabled = !mobile
-        renderer.shadowMap.type = 1 // PCF
-        break
-      case 'high':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.2 : 1.75))
-        renderer.shadowMap.enabled = !mobile
-        renderer.shadowMap.type = 2 // PCFSoft
-        break
-      case 'ultra':
-        renderer.setPixelRatio(Math.min(dpr, mobile ? 1.35 : 2))
-        renderer.shadowMap.enabled = !mobile
-        renderer.shadowMap.type = 2
-        break
-    }
+    const pixelRatioCaps = {
+      low: mobile ? 0.75 : 0.85,
+      medium: mobile ? 0.85 : 1.0,
+      high: mobile ? 1.0 : 1.25,
+      ultra: mobile ? 1.15 : 1.5
+    } satisfies Record<GraphicsQuality, number>
+
+    renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
+    // Shadows are a substantial GPU cost on lower settings. Leave them enabled
+    // for high/ultra desktop quality; mobile already disables them.
+    renderer.shadowMap.enabled = !mobile && (q === 'high' || q === 'ultra')
+    renderer.shadowMap.type = q === 'ultra' ? 2 : 1 // PCFSoft for ultra, PCF otherwise
     renderer.setSize(window.innerWidth, window.innerHeight)
   }
 }
