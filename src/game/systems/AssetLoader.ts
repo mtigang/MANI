@@ -100,6 +100,7 @@ export const MODELS = {
   baseCabinet: 'assets/models/base-cabinet.glb',
   wallCabinet: 'assets/models/wall-cabinet.glb',
   policeCar: 'assets/models/vehicles/police.glb',
+  policeCarGrab: 'assets/models/vehicles/police-car-grab3d.glb',
   fireTruck: 'assets/models/vehicles/firetruck.glb',
   sedan: 'assets/models/vehicles/sedan.glb',
   suv: 'assets/models/vehicles/suv.glb',

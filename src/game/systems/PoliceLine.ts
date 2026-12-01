@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { AABB } from './Collision'
 import { audio } from '../core/AudioManager'
+import { loadModel, normalizeVehicle, MODELS } from './AssetLoader'
 
 /**
  * Stylized, fully procedural roadblock. Officers are deliberately low-detail
@@ -221,7 +222,7 @@ export class PoliceLine {
     foot.position.set(this.lineX + 0.62, 0.06, this.streetZ)
     this.scene.add(foot)
 
-    // Small red/blue warning beacons, not police-car models.
+    // Small red/blue warning beacons on the barrier
     for (const [z, color] of [[8.0, 0xff3030], [20.0, 0x315bff]] as const) {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(0.22, 0.16, 0.22),
@@ -234,6 +235,58 @@ export class PoliceLine {
       light.position.copy(mesh.position)
       this.scene.add(light)
       this.sirenLights.push(light)
+    }
+
+    // Grab3D police car (CC0) parked behind the line with active roof siren
+    try {
+      const car = await loadModel(MODELS.policeCarGrab)
+      normalizeVehicle(car, 5.4)
+      // Behind officers (west of the blockade); angled to close the lane
+      const carX = this.lineX - 4.2
+      const carZ = this.streetZ + 0.4
+      car.position.set(carX, 0, carZ)
+      car.rotation.y = Math.PI / 2 + 0.42
+      const bb = new THREE.Box3().setFromObject(car)
+      car.position.y -= bb.min.y
+      car.name = 'blockade_police_car'
+      this.scene.add(car)
+
+      // Roof light bar: red + blue flashing meshes parented to the car
+      const roofY = 1.52
+      for (const [ox, color] of [[-0.28, 0xff1a1a], [0.28, 0x1a4cff]] as const) {
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.14, 0.28),
+          new THREE.MeshStandardMaterial({
+            color, emissive: color, emissiveIntensity: 2.4, roughness: 0.35, metalness: 0.2
+          })
+        )
+        mesh.position.set(ox, roofY, 0)
+        car.add(mesh)
+        this.sirenMeshes.push(mesh)
+        const light = new THREE.PointLight(color, 0, 14, 1.6)
+        light.position.set(ox, roofY + 0.05, 0)
+        car.add(light)
+        this.sirenLights.push(light)
+      }
+      // Extra wide spill lights so the street reads the flash
+      const spillR = new THREE.PointLight(0xff3030, 0, 18, 1.8)
+      spillR.position.set(carX, 2.2, carZ - 1.2)
+      this.scene.add(spillR)
+      this.sirenLights.push(spillR)
+      const spillB = new THREE.PointLight(0x3060ff, 0, 18, 1.8)
+      spillB.position.set(carX, 2.2, carZ + 1.2)
+      this.scene.add(spillB)
+      this.sirenLights.push(spillB)
+
+      const carBox = new THREE.Box3().setFromObject(car)
+      sharedColliders.push({
+        minX: carBox.min.x + 0.15,
+        maxX: carBox.max.x - 0.15,
+        minZ: carBox.min.z + 0.15,
+        maxZ: carBox.max.z - 0.15
+      })
+    } catch (e) {
+      console.warn('Grab3D police car failed', e)
     }
 
     // Solid collision band across the full street opening.
