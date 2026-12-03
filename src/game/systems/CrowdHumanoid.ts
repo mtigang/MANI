@@ -257,13 +257,18 @@ export function updateAllCrowd(
     const dz = playerZ - m.group.position.z
     const dist = Math.sqrt(dx * dx + dz * dz)
 
-    // LOD: skip distant
-    if (dist > 35) {
+    // LOD: skip distant (cheaper than animating every limb)
+    if (dist > 28) {
+      m.colliderActive = false
+      continue
+    }
+    // Beyond 16m: freeze pose, keep collider off
+    if (dist > 16) {
       m.colliderActive = false
       continue
     }
 
-    m.colliderActive = dist < 8
+    m.colliderActive = dist < 7
     m.stateT += dt
 
     // Shot reaction overrides
@@ -421,8 +426,9 @@ export function clearCrowdMembers() {
 export function recommendedCrowdCount(): number {
   const mobile = detectDevice() === 'mobile'
   const quality = settings.get().graphicsQuality
-  const desktop = { low: 24, medium: 36, high: 48, ultra: 60 }
-  const handheld = { low: 12, medium: 18, high: 24, ultra: 28 }
+  // Fewer agents: each humanoid has multiple skinned transforms every frame.
+  const desktop = { low: 12, medium: 18, high: 24, ultra: 32 }
+  const handheld = { low: 8, medium: 12, high: 16, ultra: 18 }
   return mobile ? handheld[quality] : desktop[quality]
 }
 

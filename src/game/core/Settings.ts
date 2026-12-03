@@ -20,7 +20,7 @@ const DEFAULTS: GameSettings = {
   masterVolume: 0.8,
   musicVolume: 0.6,
   sfxVolume: 0.8,
-  graphicsQuality: 'high',
+  graphicsQuality: 'medium',
   mouseSensitivity: 1.0,
   touchSensitivity: 1.0,
   fullscreen: false,
@@ -43,7 +43,7 @@ export class SettingsManager {
     try {
       const raw = localStorage.getItem(STORAGE_KEY)
       if (!raw) {
-        return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
+        return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'low' : 'medium' }
       }
       const parsed = JSON.parse(raw) as Partial<GameSettings>
       const quality: GraphicsQuality[] = ['low', 'medium', 'high', 'ultra']
@@ -67,7 +67,7 @@ export class SettingsManager {
         highContrast: typeof parsed.highContrast === 'boolean' ? parsed.highContrast : DEFAULTS.highContrast
       }
     } catch {
-      return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
+      return { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'low' : 'medium' }
     }
   }
 
@@ -96,7 +96,7 @@ export class SettingsManager {
   }
 
   reset() {
-    this.settings = { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'medium' : 'high' }
+    this.settings = { ...DEFAULTS, graphicsQuality: detectDevice() === 'mobile' ? 'low' : 'medium' }
     this.save()
     this.notify()
   }
@@ -117,19 +117,27 @@ export class SettingsManager {
     const q = this.settings.graphicsQuality
     const dpr = window.devicePixelRatio || 1
     const mobile = detectDevice() === 'mobile'
+    // GPU cost scales with (pixelRatio)^2 — keep caps conservative for browser games.
     const pixelRatioCaps = {
-      low: mobile ? 0.75 : 0.85,
-      medium: mobile ? 0.85 : 1.0,
-      high: mobile ? 1.0 : 1.25,
-      ultra: mobile ? 1.15 : 1.5
+      low: mobile ? 0.65 : 0.75,
+      medium: mobile ? 0.8 : 0.9,
+      high: mobile ? 0.9 : 1.0,
+      ultra: mobile ? 1.0 : 1.25
     } satisfies Record<GraphicsQuality, number>
 
     renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
-    // Shadows are a substantial GPU cost on lower settings. Leave them enabled
-    // for high/ultra desktop quality; mobile already disables them.
+    // Shadows only on high/ultra desktop. BasicShadowMap is much cheaper than PCFSoft.
     renderer.shadowMap.enabled = !mobile && (q === 'high' || q === 'ultra')
-    renderer.shadowMap.type = q === 'ultra' ? 2 : 1 // PCFSoft for ultra, PCF otherwise
-    renderer.setSize(window.innerWidth, window.innerHeight)
+    renderer.shadowMap.type = q === 'ultra' ? 2 : 1 // Soft only on ultra
+    renderer.setSize(window.innerWidth, window.innerHeight, false)
+  }
+
+  /** Shadow map resolution for the main directional light. */
+  shadowMapSize(): number {
+    const q = this.settings.graphicsQuality
+    if (q === 'ultra') return 1024
+    if (q === 'high') return 512
+    return 256
   }
 }
 
