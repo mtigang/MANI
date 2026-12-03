@@ -18,8 +18,15 @@ export class IntroVideo {
     `
     container.appendChild(this.root)
     this.video = this.root.querySelector('.intro-video') as HTMLVideoElement
-    // Optimized file under public/assets
-    this.video.src = `${import.meta.env.BASE_URL}assets/intro.mp4`
+    // Prefer the early bootstrap preload so Start is not waiting on a cold fetch
+    const pre = (window as unknown as { __maniIntroPreload?: HTMLVideoElement }).__maniIntroPreload
+    const src = `${import.meta.env.BASE_URL}assets/intro.mp4`
+    if (pre && pre.src && pre.src.includes('intro.mp4')) {
+      this.video.src = pre.src
+      if (pre.readyState >= 3) this.ready = true
+    } else {
+      this.video.src = src
+    }
     this.video.preload = 'auto'
     this.video.playsInline = true
     this.video.muted = true // helps autoplay policies; user can unmute if needed
@@ -27,6 +34,11 @@ export class IntroVideo {
     this.video.setAttribute('webkit-playsinline', '')
 
     this.video.addEventListener('canplaythrough', () => {
+      this.ready = true
+      const loading = this.root.querySelector('.intro-video-loading') as HTMLElement
+      if (loading) loading.style.display = 'none'
+    })
+    this.video.addEventListener('loadeddata', () => {
       this.ready = true
       const loading = this.root.querySelector('.intro-video-loading') as HTMLElement
       if (loading) loading.style.display = 'none'
