@@ -91,6 +91,8 @@ export class Game {
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
   private playerShadow: THREE.Mesh | null = null
+  private raycastMeshes: THREE.Object3D[] = []
+  private raycastMeshesDirty = true
   private fpsAccum = 0
   private fpsFrames = 0
 
@@ -100,19 +102,16 @@ export class Game {
       antialias: settings.get().graphicsQuality === 'ultra',
       powerPreference: 'high-performance'
     })
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.device === 'mobile' ? 1.25 : 1.5))
-    this.renderer.setSize(window.innerWidth, window.innerHeight)
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.45
+    this.renderer.toneMappingExposure = 1.2
+    // Pixel ratio + shadows applied via settings.applyToRenderer below
 
     this.scene = new THREE.Scene()
     this.scene.background = new THREE.Color(0x12122a)
     this.scene.fog = new THREE.FogExp2(0x12122a, 0.022)
 
-    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 80)
+    this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 70)
     // Viewmodels (arms, pistol) are children of the camera and only render if the camera is in the scene.
     this.scene.add(this.camera)
 
@@ -424,15 +423,20 @@ export class Game {
 
     const dir = new THREE.DirectionalLight(0xd0d8e8, 1.05)
     dir.position.set(10, 20, 8)
-    dir.castShadow = true
-    dir.shadow.mapSize.set(this.device === 'mobile' ? 1024 : 2048, this.device === 'mobile' ? 1024 : 2048)
-    dir.shadow.camera.near = 1
-    dir.shadow.camera.far = 55
-    dir.shadow.camera.left = -22
-    dir.shadow.camera.right = 22
-    dir.shadow.camera.top = 22
-    dir.shadow.camera.bottom = -22
-    dir.shadow.bias = -0.0003
+    const shadowOn = this.renderer.shadowMap.enabled
+    dir.castShadow = shadowOn
+    if (shadowOn) {
+      const sm = settings.shadowMapSize()
+      dir.shadow.mapSize.set(sm, sm)
+      dir.shadow.camera.near = 1
+      dir.shadow.camera.far = 45
+      dir.shadow.camera.left = -18
+      dir.shadow.camera.right = 18
+      dir.shadow.camera.top = 18
+      dir.shadow.camera.bottom = -18
+      dir.shadow.bias = -0.0004
+      dir.shadow.radius = 1
+    }
     this.scene.add(dir)
 
     const hemi = new THREE.HemisphereLight(0x8aa0c0, 0x4a4038, 0.85)
@@ -518,10 +522,10 @@ export class Game {
     // Warm ambient fill so walls are not flat gray
     const ambient = new THREE.AmbientLight(0xfff0e0, 0.35)
     this.scene.add(ambient)
-    const fill1 = new THREE.PointLight(0xffe8c8, 1.4, 14, 1.4)
+    const fill1 = new THREE.PointLight(0xffe8c8, this.device === 'mobile' ? 0.9 : 1.2, 12, 1.6)
     fill1.position.set(-3, 2.4, -2)
     this.scene.add(fill1)
-    const fill2 = new THREE.PointLight(0xe8f0ff, 0.9, 12, 1.5)
+    const fill2 = new THREE.PointLight(0xe8f0ff, this.device === 'mobile' ? 0.45 : 0.7, 10, 1.7)
     fill2.position.set(3.5, 2.2, 2)
     this.scene.add(fill2)
 
@@ -580,7 +584,7 @@ export class Game {
     this.scene.add(bulb)
     const mainLight = new THREE.PointLight(0xfff2dc, 4.0, 22, 1.1)
     mainLight.position.set(0, 3.5, 0)
-    mainLight.castShadow = this.device !== 'mobile'
+    mainLight.castShadow = false // indoor fill — avoid second shadow cascade cost
     this.scene.add(mainLight)
   }
 
@@ -742,13 +746,7 @@ export class Game {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat)
         bulb.position.set(x + side * 0.65, 4.8, z)
         this.scene.add(bulb)
-        // Keep only a sparse set of real lights; emissive bulbs provide the
-        // visible lamp glow without compiling dozens of dynamic point lights.
-        if (this.device !== 'mobile' && side === 1 && Math.abs(x) % 12 === 0) {
-          const pl = new THREE.PointLight(0xffe2b0, 1.25, 12, 1.5)
-          pl.position.set(x + side * 0.65, 4.7, z)
-          this.scene.add(pl)
-        }
+        // Emissive bulb only — real PointLights on every lamp destroy FPS.
       }
     }
 
@@ -765,7 +763,7 @@ export class Game {
 
 
   private createStars() {
-    const count = 500
+    const count = this.device === 'mobile' ? 120 : 220
     const positions = new Float32Array(count * 3)
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2
@@ -1300,6 +1298,24 @@ export class Game {
     this.animate()
   }
 
+
+  private rebuildRaycastMeshes() {
+    this.raycastMeshes = []
+    this.scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || !m.geometry) return
+      let p: THREE.Object3D | null = m
+      while (p) {
+        if (p.userData.isPoliceOfficer || p.userData.isWardrobeGun || p.userData.crowdAnim) return
+        p = p.parent
+      }
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+      if (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < 0.05) return
+      this.raycastMeshes.push(m)
+    })
+    this.raycastMeshesDirty = false
+  }
+
   private animate = () => {
     if (!this.running) return
     requestAnimationFrame(this.animate)
@@ -1312,12 +1328,13 @@ export class Game {
       this.fpsAccum = 0
       this.fpsFrames = 0
     }
-    updateRealisticTV(this.tvGroup, this.tvVideo)
-    if (this.tvVideo && this.tvGroup?.userData.tvPowered) {
-      const d = this.player.position.distanceTo(this.tvGroup.position)
-      // Full volume nearby, silent past ~14m
-      const vol = Math.max(0, Math.min(1, 1 - (d - 2.2) / 12))
-      this.tvVideo.volume = vol * 0.85
+    if (this.tvGroup?.userData.tvPowered) {
+      updateRealisticTV(this.tvGroup, this.tvVideo)
+      if (this.tvVideo) {
+        const d = this.player.position.distanceTo(this.tvGroup.position)
+        const vol = Math.max(0, Math.min(1, 1 - (d - 2.2) / 12))
+        this.tvVideo.volume = vol * 0.85
+      }
     }
     updateInteractiveWardrobe(this.wardrobeGroup, dt)
     if (this.ending) this.updateEnding(dt)
@@ -1440,7 +1457,9 @@ export class Game {
       }
 
       // Police line AI
-      void this.streamer?.update(this.player.position)
+      void this.streamer?.update(this.player.position).then((changed) => {
+        if (changed) this.raycastMeshesDirty = true
+      })
       this.saman?.update(this.player.position, dt)
       updateAllCrowd(dt, t, this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
       // Active crowd colliders only
@@ -1465,7 +1484,7 @@ export class Game {
 
       // FP body
       if (!this.fpBody) this.fpBody = new FirstPersonBody(this.camera)
-      if (!this.playerShadow) {
+      if (!this.playerShadow && this.renderer.shadowMap.enabled) {
         const geo = new THREE.CapsuleGeometry(0.28, 0.95, 4, 8)
         const mat = new THREE.MeshStandardMaterial({ color: 0x1a1a1e, roughness: 0.95 })
         this.playerShadow = new THREE.Mesh(geo, mat)
@@ -1498,20 +1517,9 @@ export class Game {
       if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
         if (this.input.consumeFire()) {
           const targets = this.policeLine?.getHitTargets() ?? []
-          const blockers: THREE.Object3D[] = []
-          this.scene.traverse((o) => {
-            const m = o as THREE.Mesh
-            if (!m.isMesh || !m.geometry) return
-            let p: THREE.Object3D | null = m
-            while (p) {
-              if (p.userData.isPoliceOfficer || p.userData.isWardrobeGun) return
-              p = p.parent
-            }
-            const gt = m.geometry.type
-            if (gt.includes('Box') || gt.includes('Plane') || gt.includes('Buffer')) blockers.push(m)
-          })
+          if (this.raycastMeshesDirty) this.rebuildRaycastMeshes()
           const origin = this.camera.getWorldPosition(new THREE.Vector3())
-          const hit = this.weaponSys.tryFire(this.camera, targets, blockers)
+          const hit = this.weaponSys.tryFire(this.camera, targets, this.raycastMeshes)
           if (hit) {
             notifyCrowdShot(origin.x, origin.z)
             this.weaponSys.spawnTracer(this.scene, origin, hit.point)

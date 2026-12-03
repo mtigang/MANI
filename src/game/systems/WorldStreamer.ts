@@ -30,14 +30,22 @@ export class WorldStreamer {
     this.chunks.set(def.id, { def, group: null, colliders: [], state: 'empty' })
   }
 
-  async update(player: THREE.Vector3) {
+  /** @returns true if any chunk loaded or unloaded (scene graph changed). */
+  async update(player: THREE.Vector3): Promise<boolean> {
     const jobs: Promise<void>[] = []
+    let changed = false
     for (const entry of this.chunks.values()) {
       const dist = Math.hypot(player.x - entry.def.cx, player.z - entry.def.cz)
-      if (dist < entry.def.radius + this.loadMargin && entry.state === 'empty') jobs.push(this.load(entry))
-      else if (dist > entry.def.radius + this.unloadMargin && entry.state === 'ready') this.unload(entry)
+      if (dist < entry.def.radius + this.loadMargin && entry.state === 'empty') {
+        jobs.push(this.load(entry))
+        changed = true
+      } else if (dist > entry.def.radius + this.unloadMargin && entry.state === 'ready') {
+        this.unload(entry)
+        changed = true
+      }
     }
     if (jobs.length) await Promise.all(jobs)
+    return changed
   }
 
   async warm(player: THREE.Vector3) {

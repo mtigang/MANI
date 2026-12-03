@@ -268,15 +268,7 @@ export class PoliceLine {
         car.add(light)
         this.sirenLights.push(light)
       }
-      // Extra wide spill lights so the street reads the flash
-      const spillR = new THREE.PointLight(0xff3030, 0, 18, 1.8)
-      spillR.position.set(carX, 2.2, carZ - 1.2)
-      this.scene.add(spillR)
-      this.sirenLights.push(spillR)
-      const spillB = new THREE.PointLight(0x3060ff, 0, 18, 1.8)
-      spillB.position.set(carX, 2.2, carZ + 1.2)
-      this.scene.add(spillB)
-      this.sirenLights.push(spillB)
+      // Roof bar meshes + car-local lights only (no extra street spill PointLights)
 
       const carBox = new THREE.Box3().setFromObject(car)
       sharedColliders.push({
