@@ -9,9 +9,25 @@
   </head>
   <body>
     <div id="app">
-      <div id="loading-screen">
-        <div class="loader"></div>
-        <p>در حال بارگذاری MANI...</p>
+      <div id="loading-screen" aria-live="polite">
+        <div class="load-stage">
+          <p class="load-brand">MANI</p>
+          <p class="load-chapter">Chapter One</p>
+          <div class="load-timeline" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="load-track">
+              <div class="load-fill" id="load-fill"></div>
+              <div class="load-glow" id="load-glow"></div>
+            </div>
+            <div class="load-nodes">
+              <span class="load-node" data-at="0"></span>
+              <span class="load-node" data-at="35"></span>
+              <span class="load-node" data-at="70"></span>
+              <span class="load-node" data-at="100"></span>
+            </div>
+          </div>
+          <p class="load-status" id="load-status">آغاز داستان…</p>
+          <p class="load-pct" id="load-pct">0%</p>
+        </div>
       </div>
       <div id="ui-overlay"></div>
       <canvas id="game-canvas"></canvas>

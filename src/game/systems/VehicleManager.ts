@@ -19,7 +19,7 @@ export class VehicleManager {
     this.spawned = true
     try {
       const m = await loadModel(MODELS.fireTruck)
-      normalizeVehicle(m, 8)
+      normalizeVehicle(m, 9.5)
       m.position.set(42, 0, 14.2)
       m.rotation.y = -Math.PI / 2
       scene.add(m)
