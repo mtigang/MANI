@@ -20,7 +20,7 @@ const DEFAULTS: GameSettings = {
   masterVolume: 0.8,
   musicVolume: 0.6,
   sfxVolume: 0.8,
-  graphicsQuality: 'medium',
+  graphicsQuality: 'high',
   mouseSensitivity: 1.0,
   touchSensitivity: 1.0,
   fullscreen: false,
@@ -119,10 +119,10 @@ export class SettingsManager {
     const mobile = detectDevice() === 'mobile'
     // GPU cost scales with (pixelRatio)^2 — keep caps conservative for browser games.
     const pixelRatioCaps = {
-      low: mobile ? 0.65 : 0.75,
-      medium: mobile ? 0.8 : 0.9,
-      high: mobile ? 0.9 : 1.0,
-      ultra: mobile ? 1.0 : 1.25
+      low: mobile ? 0.7 : 0.85,
+      medium: mobile ? 0.85 : 1.0,
+      high: mobile ? 1.0 : 1.25,
+      ultra: mobile ? 1.15 : 1.5
     } satisfies Record<GraphicsQuality, number>
 
     renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
@@ -135,8 +135,9 @@ export class SettingsManager {
   /** Shadow map resolution for the main directional light. */
   shadowMapSize(): number {
     const q = this.settings.graphicsQuality
-    if (q === 'ultra') return 1024
-    if (q === 'high') return 512
+    if (q === 'ultra') return 2048
+    if (q === 'high') return 1024
+    if (q === 'medium') return 512
     return 256
   }
 }

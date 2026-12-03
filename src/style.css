@@ -56,3 +56,105 @@ html, body {
 #ui-overlay > * {
   pointer-events: auto;
 }
+
+/* ===== Boot timeline ===== */
+#loading-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(ellipse 80% 60% at 50% 40%, #1a1a2e 0%, #0a0a0f 70%),
+    #0a0a0f;
+  transition: opacity 0.65s ease, visibility 0.65s ease;
+}
+#loading-screen.is-done {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.load-stage {
+  width: min(420px, 88vw);
+  text-align: center;
+}
+.load-brand {
+  font-size: clamp(2.4rem, 8vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  color: #3b82f6;
+  margin: 0 0 0.35rem;
+  text-shadow: 0 0 40px rgba(59, 130, 246, 0.35);
+}
+.load-chapter {
+  margin: 0 0 2.2rem;
+  color: #8b8ba0;
+  font-size: 0.85rem;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+}
+.load-timeline {
+  position: relative;
+  margin: 0 auto 1.4rem;
+  padding: 0 6px;
+}
+.load-track {
+  position: relative;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.load-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #1d4ed8, #3b82f6 40%, #93c5fd);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.load-glow {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #93c5fd;
+  box-shadow: 0 0 16px 4px rgba(59, 130, 246, 0.55);
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.load-nodes {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.load-node {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+.load-node.is-on {
+  background: #3b82f6;
+  border-color: #93c5fd;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.7);
+  transform: scale(1.25);
+}
+.load-status {
+  margin: 0.4rem 0 0.2rem;
+  color: #c8c8d8;
+  font-size: 0.95rem;
+  min-height: 1.4em;
+}
+.load-pct {
+  margin: 0;
+  color: #6b7280;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}

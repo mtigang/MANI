@@ -95,6 +95,7 @@ export class Game {
   private raycastMeshesDirty = true
   private fpsAccum = 0
   private fpsFrames = 0
+  private bootProgress: ((pct: number, label?: string) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
@@ -159,13 +160,18 @@ export class Game {
     this.input.setEnabled(false)
   }
 
-  private setLoadingText(text: string) {
-    const el = document.querySelector('#loading-screen p')
+  private setLoadingText(text: string, pct?: number) {
+    if (this.bootProgress) {
+      if (pct !== undefined && pct >= 0) this.bootProgress(pct, text)
+      else this.bootProgress(-1, text)
+    }
+    const el = document.getElementById('load-status')
     if (el) el.textContent = text
   }
 
+
   /** Heavy outdoor content. Does not block the loading screen. */
-  private async loadOutdoor() {
+  private async loadOutdoor(): Promise<void> {
     try {
       await Promise.all([
         this.createStreet(),
@@ -416,7 +422,9 @@ export class Game {
     }
   }
 
-  async init() {
+  async init(onProgress?: (pct: number, label?: string) => void) {
+    this.bootProgress = onProgress ?? null
+    this.setLoadingText('نورپردازی صحنه…', 15)
     // Brighter lighting
     const ambient = new THREE.AmbientLight(0x6a7090, 0.75)
     this.scene.add(ambient)
@@ -442,15 +450,24 @@ export class Game {
     const hemi = new THREE.HemisphereLight(0x8aa0c0, 0x4a4038, 0.85)
     this.scene.add(hemi)
 
-    this.setLoadingText('در حال آماده کردن خانه…')
+    this.setLoadingText('آماده کردن خانه…', 28)
     await this.createRoom()
+    this.setLoadingText('آسمان و مرز دنیا…', 48)
     this.createStars()
     this.createWorldBounds()
     this.setupWorldStreaming()
     this.player.position.set(0, 1.6, 1.2)
-    // Street, police and crowd stream in after the menu is up so the loader does not wait on them.
-    this.setLoadingText('ورود به بازی…')
-    void this.loadOutdoor()
+    this.setLoadingText('پیش‌بارگذاری اسلحه…', 58)
+    // Warm the view-model so equipping does not hitch mid-game
+    this.weaponSys.warmup(this.camera)
+    this.setLoadingText('بارگذاری خیابان…', 65)
+    // Street/police load in background but progress tips continue
+    void this.loadOutdoor().then(() => {
+      this.raycastMeshesDirty = true
+      this.rebuildRaycastMeshes()
+      this.setLoadingText('محیط بیرونی آماده', 92)
+    })
+    this.setLoadingText('ورود به منو…', 88)
     if (import.meta.env.DEV) {
       ;(window as unknown as { __reach?: () => unknown }).__reach = () => this.devReachability()
     }
@@ -1294,7 +1311,8 @@ export class Game {
 
   start() {
     this.running = true
-    this.intro.show()
+    // Boot timeline already finished → open main menu directly
+    this.goToMenu()
     this.animate()
   }
 
