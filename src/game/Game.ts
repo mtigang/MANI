@@ -109,8 +109,8 @@ export class Game {
     // Pixel ratio + shadows applied via settings.applyToRenderer below
 
     this.scene = new THREE.Scene()
-    this.scene.background = new THREE.Color(0x12122a)
-    this.scene.fog = new THREE.FogExp2(0x12122a, 0.022)
+    this.scene.background = new THREE.Color(0x1a1a30)
+    this.scene.fog = new THREE.FogExp2(0x1a1a30, 0.014)
 
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 70)
     // Viewmodels (arms, pistol) are children of the camera and only render if the camera is in the scene.
@@ -173,16 +173,18 @@ export class Game {
   /** Heavy outdoor content. Does not block the loading screen. */
   private async loadOutdoor(): Promise<void> {
     try {
-      await Promise.all([
-        this.createStreet(),
-        this.createPoliceBlockade()
-      ])
+      this.setLoadingText('آسفالت و پیاده‌رو…', 68)
+      await this.createStreet()
+      this.setLoadingText('ایست بازرسی پلیس…', 74)
+      await this.createPoliceBlockade()
+      this.setLoadingText('شخصیت سامان…', 80)
       this.saman = new SamanNPC(this.samanPos.x, this.samanPos.z, Math.PI)
       await this.saman.loadGlb(this.scene)
       this.colliders.push({
         minX: this.samanPos.x - 0.4, maxX: this.samanPos.x + 0.4,
         minZ: this.samanPos.z - 0.4, maxZ: this.samanPos.z + 0.4
       })
+      this.setLoadingText('پیش‌گرم کردن جهان…', 86)
       void this.streamer?.warm(this.player.position)
     } catch (e) {
       console.warn('Outdoor load failed', e)
@@ -424,13 +426,13 @@ export class Game {
 
   async init(onProgress?: (pct: number, label?: string) => void) {
     this.bootProgress = onProgress ?? null
-    this.setLoadingText('نورپردازی صحنه…', 15)
-    // Brighter lighting
-    const ambient = new THREE.AmbientLight(0x6a7090, 0.75)
+    this.setLoadingText('نورپردازی صحنه…', 12)
+    // Indoor-friendly base lighting (was too dark → black rooms)
+    const ambient = new THREE.AmbientLight(0xb8c0d4, 1.15)
     this.scene.add(ambient)
 
-    const dir = new THREE.DirectionalLight(0xd0d8e8, 1.05)
-    dir.position.set(10, 20, 8)
+    const dir = new THREE.DirectionalLight(0xe8eef8, 1.25)
+    dir.position.set(10, 22, 8)
     const shadowOn = this.renderer.shadowMap.enabled
     dir.castShadow = shadowOn
     if (shadowOn) {
@@ -447,27 +449,34 @@ export class Game {
     }
     this.scene.add(dir)
 
-    const hemi = new THREE.HemisphereLight(0x8aa0c0, 0x4a4038, 0.85)
+    const hemi = new THREE.HemisphereLight(0xc8d4e8, 0x6a5a48, 1.05)
     this.scene.add(hemi)
 
-    this.setLoadingText('آماده کردن خانه…', 28)
+    // Soft fill so furniture/walls never read pure black
+    const fill = new THREE.PointLight(0xfff0dd, 2.2, 28, 1.0)
+    fill.position.set(0, 2.8, 0)
+    this.scene.add(fill)
+
+    this.renderer.toneMappingExposure = 1.35
+
+    this.setLoadingText('ساخت دیوار و کف…', 22)
     await this.createRoom()
     this.setLoadingText('آسمان و مرز دنیا…', 48)
     this.createStars()
     this.createWorldBounds()
     this.setupWorldStreaming()
     this.player.position.set(0, 1.6, 1.2)
-    this.setLoadingText('پیش‌بارگذاری اسلحه…', 58)
-    // Warm the view-model so equipping does not hitch mid-game
+    this.setLoadingText('پیش‌بارگذاری اسلحه…', 56)
     this.weaponSys.warmup(this.camera)
-    this.setLoadingText('بارگذاری خیابان…', 65)
-    // Street/police load in background but progress tips continue
-    void this.loadOutdoor().then(() => {
-      this.raycastMeshesDirty = true
-      this.rebuildRaycastMeshes()
-      this.setLoadingText('محیط بیرونی آماده', 92)
-    })
-    this.setLoadingText('ورود به منو…', 88)
+    this.setLoadingText('بارگذاری خیابان و کلانتری…', 62)
+    // Await outdoor so timeline is real (not 29 → 100 jump)
+    await this.loadOutdoor()
+    this.raycastMeshesDirty = true
+    this.rebuildRaycastMeshes()
+    this.setLoadingText('محیط بیرونی آماده', 90)
+    // Preload fire truck so spawn is instant when player hits the street
+    void this.vehicleManager.preload()
+    this.setLoadingText('ورود به منو…', 96)
     if (import.meta.env.DEV) {
       ;(window as unknown as { __reach?: () => unknown }).__reach = () => this.devReachability()
     }
@@ -599,10 +608,16 @@ export class Game {
     )
     bulb.position.set(0, 3.85, 0)
     this.scene.add(bulb)
-    const mainLight = new THREE.PointLight(0xfff2dc, 4.0, 22, 1.1)
+    const mainLight = new THREE.PointLight(0xfff4e4, 6.5, 26, 0.9)
     mainLight.position.set(0, 3.5, 0)
     mainLight.castShadow = false // indoor fill — avoid second shadow cascade cost
     this.scene.add(mainLight)
+    // Corner fills so far walls/furniture stay readable
+    for (const [lx, lz] of [[-3.5, -3.2], [3.5, 2.8], [-3.2, 2.5]]) {
+      const pl = new THREE.PointLight(0xffe8c8, 1.4, 9, 1.2)
+      pl.position.set(lx, 2.6, lz)
+      this.scene.add(pl)
+    }
   }
 
   private async placeFurniture() {
@@ -625,6 +640,7 @@ export class Game {
         return null
       }
     }
+    this.setLoadingText('چیدمان مبلمان…', 30)
     this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
     this.addCollider(-5.2, -0.65, 0.48, 0.82)
     await Promise.all([
@@ -632,6 +648,9 @@ export class Game {
       load('sofa', 0, -1.8, 0, 1.05),
       load('sofa', 2.5, 0.3, -Math.PI / 2, 1.05),
       load('sofa', -2.5, 0.3, Math.PI / 2, 1.05),
+    ])
+    this.setLoadingText('میز، تخت و آشپزخانه…', 38)
+    await Promise.all([
       load('coffeeTable', 0, 0.3, 0, 0.45),
       load('bed', -4.45, -4.55, Math.PI / 2, 1.35),
       load('chair', 4.2, 1.5, -Math.PI / 3, 1.0),
@@ -938,38 +957,73 @@ export class Game {
       emblem.rotation.set(0, 0, 0)
       station.add(emblem)
 
+      // Physical sign plate: metal frame + embossed-looking plate (less "floating canvas")
       const canvas = document.createElement('canvas')
-      canvas.width = 1024
-      canvas.height = 256
+      canvas.width = 1280
+      canvas.height = 320
       const ctx = canvas.getContext('2d')!
-      ctx.fillStyle = '#0c1a2a'
+      // Outer frame
+      ctx.fillStyle = '#1a1c20'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.fillStyle = '#f2f6fa'
-      ctx.font = 'bold 64px Tahoma, "Segoe UI", Arial, sans-serif'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      // Canvas often mangles RTL; draw mirrored then un-flip via texture so shaping stays correct
+      // Bevel
+      ctx.fillStyle = '#3a3e46'
+      ctx.fillRect(10, 10, canvas.width - 20, canvas.height - 20)
+      // Plate
+      const grd = ctx.createLinearGradient(0, 20, 0, canvas.height - 20)
+      grd.addColorStop(0, '#1a3a28')
+      grd.addColorStop(0.5, '#0f281c')
+      grd.addColorStop(1, '#0a1c14')
+      ctx.fillStyle = grd
+      ctx.fillRect(22, 22, canvas.width - 44, canvas.height - 44)
+      // Gold line accents
+      ctx.strokeStyle = '#c9a227'
+      ctx.lineWidth = 4
+      ctx.strokeRect(34, 34, canvas.width - 68, canvas.height - 68)
+      ctx.strokeStyle = 'rgba(201,162,39,0.45)'
+      ctx.lineWidth = 2
+      ctx.strokeRect(44, 44, canvas.width - 88, canvas.height - 88)
+      // Title
       const precinctLabel = 'کلانتری خیابان سلسبیل'
       ctx.save()
       ctx.translate(canvas.width, 0)
       ctx.scale(-1, 1)
       ctx.direction = 'rtl'
-      ctx.fillText(precinctLabel, canvas.width / 2, canvas.height / 2)
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillStyle = '#f5e6b8'
+      ctx.font = 'bold 72px Tahoma, "Segoe UI", Arial, sans-serif'
+      ctx.shadowColor = 'rgba(0,0,0,0.55)'
+      ctx.shadowBlur = 8
+      ctx.shadowOffsetY = 3
+      ctx.fillText(precinctLabel, canvas.width / 2, canvas.height / 2 - 8)
+      ctx.shadowBlur = 0
+      ctx.fillStyle = '#a8c4b0'
+      ctx.font = '500 28px Tahoma, "Segoe UI", Arial, sans-serif'
+      ctx.fillText('نیروی انتظامی جمهوری اسلامی ایران', canvas.width / 2, canvas.height / 2 + 58)
       ctx.restore()
       const signTex = new THREE.CanvasTexture(canvas)
       signTex.colorSpace = THREE.SRGBColorSpace
+      signTex.anisotropy = 4
       signTex.wrapS = THREE.RepeatWrapping
       signTex.repeat.x = -1
       signTex.offset.x = 1
       signTex.needsUpdate = true
+      const signH = Math.max(1.05, signWidth * 0.22)
+      // Back plate (gives depth)
+      const plate = new THREE.Mesh(
+        new THREE.BoxGeometry(signWidth + 0.12, signH + 0.12, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x2a2e34, metalness: 0.55, roughness: 0.4 })
+      )
+      plate.position.set(0, signLocalY, facadeLocalZ - 0.04)
+      station.add(plate)
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(signWidth, Math.max(0.9, signWidth * 0.18)),
+        new THREE.PlaneGeometry(signWidth, signH),
         new THREE.MeshBasicMaterial({
           map: signTex, side: THREE.DoubleSide, transparent: true,
           polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
         })
       )
-      sign.position.set(0, signLocalY, facadeLocalZ - 0.01)
+      sign.position.set(0, signLocalY, facadeLocalZ - 0.075)
       sign.rotation.set(0, 0, 0)
       station.add(sign)
     } catch (e) {
