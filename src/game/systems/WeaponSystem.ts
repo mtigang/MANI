@@ -34,6 +34,7 @@ export function createGlockModel(): THREE.Group {
 
   // Slide (moves back on every shot)
   const slide = new THREE.Group()
+  slide.name = 'glock_slide'
   slide.add(part(0.030, 0.034, 0.188, steel, 0, 0.048, -0.094))
   slide.add(part(0.020, 0.004, 0.186, steel, 0, 0.0655, -0.094, 0.0015))
   for (let i = 0; i < 6; i++) {
@@ -72,6 +73,7 @@ export function createGlockModel(): THREE.Group {
   g.add(part(0.010, 0.020, 0.004, polymer, 0, -0.002, -0.088))
   g.add(part(0.010, 0.004, 0.040, polymer, 0, -0.012, -0.070))
   const trigger = part(0.005, 0.016, 0.004, dark, 0, 0.001, -0.058, 0.001)
+  trigger.name = 'glock_trigger'
   g.add(trigger)
 
   // Grip (raked backwards)
@@ -165,7 +167,18 @@ function makeFlashTexture(): THREE.CanvasTexture {
 let glockTemplate: THREE.Group | null = null
 function getGlockClone(): THREE.Group {
   if (!glockTemplate) glockTemplate = createGlockModel()
-  return glockTemplate.clone(true)
+  // Deep clone then re-bind userData to the CLONED nodes.
+  // Three.js Object3D.clone shallow-copies userData, so slide/trigger would
+  // otherwise still point at the template meshes and can go missing after GC/reuse.
+  const clone = glockTemplate.clone(true)
+  const slide = clone.getObjectByName('glock_slide')
+  const trigger = clone.getObjectByName('glock_trigger')
+  if (slide) clone.userData.slide = slide
+  if (trigger) {
+    clone.userData.trigger = trigger
+    clone.userData.triggerRest = trigger.position.z
+  }
+  return clone
 }
 
 export class WeaponSystem {
@@ -303,21 +316,33 @@ export class WeaponSystem {
       gun.rotation.set(VIEW_PITCH + rec * 0.22, VIEW_YAW, VIEW_ROLL)
 
       // Slide cycles back and forward; trigger is pulled briefly
-      const slide = gun.userData.slide as THREE.Object3D | undefined
-      const trigger = gun.userData.trigger as THREE.Object3D | undefined
-      if (slide && this.slideClock < SLIDE_TIME) {
+      let slide = gun.userData.slide as THREE.Object3D | undefined
+      let trigger = gun.userData.trigger as THREE.Object3D | undefined
+      // Heal userData if a clone lost the binding (shallow userData on Object3D.clone)
+      if (!slide?.position) {
+        slide = gun.getObjectByName('glock_slide') ?? undefined
+        if (slide) gun.userData.slide = slide
+      }
+      if (!trigger?.position) {
+        trigger = gun.getObjectByName('glock_trigger') ?? undefined
+        if (trigger) {
+          gun.userData.trigger = trigger
+          gun.userData.triggerRest = trigger.position.z
+        }
+      }
+      if (slide?.position && this.slideClock < SLIDE_TIME) {
         this.slideClock += dt
         const u = Math.min(1, this.slideClock / SLIDE_TIME)
         const shape = u < 0.28
           ? 1 - Math.pow(1 - u / 0.28, 2)
           : 1 - (() => { const k = (u - 0.28) / 0.72; return k * k * (3 - 2 * k) })()
         slide.position.z = SLIDE_TRAVEL * shape
-        if (trigger) {
+        if (trigger?.position) {
           trigger.position.z = (gun.userData.triggerRest as number) + (this.slideClock < 0.09 ? 0.004 : 0)
         }
-      } else if (slide && slide.position.z !== 0) {
+      } else if (slide?.position && slide.position.z !== 0) {
         slide.position.z = 0
-        if (trigger) trigger.position.z = gun.userData.triggerRest as number
+        if (trigger?.position) trigger.position.z = gun.userData.triggerRest as number
       }
     }
 
