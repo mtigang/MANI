@@ -57,6 +57,7 @@ export class VehicleManager {
       // Start close on the right so it reaches the door area quickly
       m.position.set(22, 0, 14.0)
       m.rotation.y = -Math.PI / 2
+      m.userData.dynamic = true
       scene.add(m)
       this.fireTruck = m
       void audio.playSiren(() => m.position)
