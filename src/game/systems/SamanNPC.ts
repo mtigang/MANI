@@ -34,6 +34,7 @@ export class SamanNPC {
   constructor(x: number, z: number, yaw = Math.PI) {
     this.group.position.set(x, 0, z)
     this.group.rotation.y = yaw
+    this.group.userData.dynamic = true
     this.baseYaw = yaw
     this.homeX = x
     this.homeZ = z
