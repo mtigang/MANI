@@ -34,6 +34,7 @@ export class Door {
     this.hinge.add(handle)
 
     this.mesh = this.hinge
+    this.hinge.userData.dynamic = true
     scene.add(this.hinge)
   }
 
