@@ -12,7 +12,7 @@ import { WorldStreamer } from './systems/WorldStreamer'
 import { placeCrowdClustered, updateAllCrowd, appendActiveCrowdColliders, notifyCrowdShot, recommendedCrowdCount } from './systems/CrowdHumanoid'
 import { SamanNPC, mulberry32 } from './systems/SamanNPC'
 import { VehicleManager } from './systems/VehicleManager'
-import { SAMAN_ENDING_LINES } from './core/StoryText'
+import { SAMAN_ENDING_LINES, SAMAN_VOICE_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { WeaponSystem } from './systems/WeaponSystem'
 import { settings } from './core/Settings'
@@ -75,6 +75,14 @@ export class Game {
   private crowdColliderScratch: AABB[] = []
   private endingPlayed = false
   private camShake = 0
+  private failCinematic: {
+    t: number
+    phase: number
+    officer: THREE.Group | null
+    startCamPos: THREE.Vector3
+    startYaw: number
+    startPitch: number
+  } | null = null
   private saman: SamanNPC | null = null
   private samanSmsShown = false
   private ending: { t: number; phase: number } | null = null
@@ -337,13 +345,7 @@ export class Game {
   private showInteractHint(text: string) {
     if (!this.interactHint) {
       this.interactHint = document.createElement('div')
-      this.interactHint.style.cssText = `
-        position:absolute;bottom:14%;left:50%;transform:translateX(-50%);
-        background:rgba(10,10,18,0.75);backdrop-filter:blur(10px);
-        border:1px solid rgba(230,57,70,0.45);border-radius:10px;
-        padding:10px 22px;color:#f0f0f5;font-size:0.95rem;
-        letter-spacing:0.04em;pointer-events:none;z-index:160;
-      `
+      this.interactHint.className = 'interact-hint-soft'
       this.uiRoot.appendChild(this.interactHint)
     }
     this.interactHint.textContent = text
@@ -420,7 +422,8 @@ export class Game {
       this.input.setEnabled(true)
       this.hud.show()
       if (this.tvHintEl) this.tvHintEl.style.display = 'none'
-      this.storyUI.showSubtitle('حالا می‌توانی از خانه خارج شوی.', 2600)
+      this.storyUI.showSubtitle('اسلحه را از کمد بردار', 3200)
+      this.showInteractHint('E  ·  برو سراغ کمد و اسلحه را بردار')
     }
   }
 
@@ -468,6 +471,7 @@ export class Game {
     this.player.position.set(0, 1.6, 1.2)
     this.setLoadingText('پیش‌بارگذاری اسلحه…', 56)
     this.weaponSys.warmup(this.camera)
+    this.weaponSys.onKick = (amt) => this.hud.kick(amt)
     this.setLoadingText('بارگذاری خیابان و کلانتری…', 62)
     // Await outdoor so timeline is real (not 29 → 100 jump)
     await this.loadOutdoor()
@@ -570,12 +574,15 @@ export class Game {
     this.phonePos.set(-4.9, 0.58, -2.6)
 
     this.tvVideo = document.createElement('video')
-    this.tvVideo.src = `${base}assets/tv/television-footage.mp4`
+    const tvPre = (window as unknown as { __maniTvPreload?: HTMLVideoElement }).__maniTvPreload
+    this.tvVideo.src = tvPre?.src || `${base}assets/tv/television-footage.mp4`
     this.tvVideo.crossOrigin = 'anonymous'
-    this.tvVideo.preload = 'none'
+    this.tvVideo.preload = 'auto'
     this.tvVideo.loop = true
     this.tvVideo.playsInline = true
     this.tvVideo.muted = false
+    this.tvVideo.volume = 0.9
+    this.tvVideo.load()
     this.tvVideo.addEventListener('error', () => console.warn('TV footage failed to load'))
     this.tvGroup = createRealisticTV(this.scene, 5.7, -2.5, -Math.PI / 2)
     this.addCollider(5.7, -2.5, 0.35, 1.0)
@@ -1117,33 +1124,127 @@ export class Game {
 
 
   private onPoliceFail() {
+    if (this.failCinematic) return
     this.input.setEnabled(false)
     this.hidePoliceHint()
-    this.camShake = 2.8
-    // Muzzle-direction flash (player hit)
-    const flash = document.createElement('div')
-    flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 55%,#2a2a32 0%,#0a0a10 70%);opacity:0.88;z-index:285;pointer-events:none'
-    this.uiRoot.appendChild(flash)
-    this.storyUI.showSubtitle('ضربه باتوم  ·  به زمین افتادی', 2200)
-    const overlay = document.createElement('div')
-    overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:286;pointer-events:none;transition:opacity .7s ease'
-    this.uiRoot.appendChild(overlay)
-    setTimeout(() => { flash.style.transition = 'opacity .25s'; flash.style.opacity = '0' }, 90)
-    setTimeout(() => flash.remove(), 400)
-    requestAnimationFrame(() => { overlay.style.opacity = '1' })
-    setTimeout(() => {
-      this.player.position.set(-2.5, 1.6, -2.0)
-      this.player.yaw = 0
-      this.player.pitch = 0
-      this.player.velocity.set(0, 0, 0)
-      this.player.sitting = false
+    // Pick nearest living officer for the close-up baton cinematic
+    let officer: THREE.Group | null = null
+    let best = 999
+    const targets = this.policeLine?.getHitTargets() ?? []
+    for (const o of targets) {
+      const d = o.position.distanceTo(this.player.position)
+      if (d < best) { best = d; officer = o as THREE.Group }
+    }
+    this.failCinematic = {
+      t: 0,
+      phase: 0,
+      officer,
+      startCamPos: this.camera.position.clone(),
+      startYaw: this.player.yaw,
+      startPitch: this.player.pitch
+    }
+    this.storyUI.showSubtitle('نزدیک نشو…', 1400)
+  }
+
+  /** Full baton takedown: officer closes in → swing → camera hits the ground */
+  private updateFailCinematic(dt: number) {
+    const fc = this.failCinematic
+    if (!fc) return
+    fc.t += dt
+    const t = fc.t
+    const officer = fc.officer
+
+    // Phase 0 (0–1.1s): officer walks into camera, player looks at him
+    if (t < 1.15) {
+      if (officer) {
+        const target = this.player.position.clone()
+        target.y = 0
+        // Step officer toward player chest height view
+        const dir = target.clone().sub(officer.position)
+        dir.y = 0
+        const dist = dir.length() || 0.001
+        if (dist > 1.05) {
+          dir.multiplyScalar((1 / dist) * 2.4 * dt)
+          officer.position.add(dir)
+        }
+        officer.lookAt(this.player.position.x, 1.4, this.player.position.z)
+        const arm = officer.userData.batonArm as THREE.Group | undefined
+        if (arm) arm.rotation.x = -0.55
+        // Face officer
+        const dx = officer.position.x - this.player.position.x
+        const dz = officer.position.z - this.player.position.z
+        const wantYaw = Math.atan2(-dx, -dz)
+        this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, wantYaw, Math.min(1, dt * 4))
+        this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, -0.08, Math.min(1, dt * 3))
+      }
       this.player.applyToCamera(this.camera)
-      this.camShake = 0
-      this.policeLine?.resetLine()
-      overlay.style.opacity = '0'
-      setTimeout(() => overlay.remove(), 700)
-      if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
-    }, 1100)
+      if (t > 0.9 && fc.phase < 1) {
+        fc.phase = 1
+        this.storyUI.showSubtitle('باتوم!', 900)
+      }
+    }
+    // Phase 1 (1.15–1.7s): baton swing + impact flash
+    else if (t < 1.7) {
+      if (officer) {
+        const arm = officer.userData.batonArm as THREE.Group | undefined
+        const u = (t - 1.15) / 0.55
+        if (arm) {
+          const swing = Math.sin(Math.min(1, u) * Math.PI) * 1.35
+          arm.rotation.x = -0.5 - swing
+          arm.rotation.z = swing * 0.55
+        }
+      }
+      if (t > 1.35 && fc.phase < 2) {
+        fc.phase = 2
+        this.camShake = 2.2
+        // Hit flash
+        const flash = document.createElement('div')
+        flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,rgba(40,40,48,.95) 0%,rgba(5,5,8,.92) 70%);opacity:0.9;z-index:285;pointer-events:none;transition:opacity .35s'
+        this.uiRoot.appendChild(flash)
+        setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 400) }, 120)
+        this.storyUI.showSubtitle('ضربه باتوم  ·  به زمین افتادی', 2200)
+      }
+      // Camera starts dropping
+      const fall = Math.min(1, (t - 1.35) / 0.35)
+      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, 1.15, fall)
+      this.player.position.y = THREE.MathUtils.lerp(this.player.position.y, 0.35, fall * 0.6)
+      this.player.applyToCamera(this.camera)
+      if (this.camShake > 0) {
+        this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.12
+        this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.08
+        this.camShake = Math.max(0, this.camShake - dt * 3)
+      }
+    }
+    // Phase 2 (1.7–2.6s): lying on ground, world tilts
+    else if (t < 2.6) {
+      this.player.pitch = 1.2
+      this.player.position.y = 0.28
+      this.player.applyToCamera(this.camera)
+      this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, 0.55, Math.min(1, dt * 2))
+    }
+    // Phase 3: fade + respawn at home
+    else if (fc.phase < 3) {
+      fc.phase = 3
+      const overlay = document.createElement('div')
+      overlay.style.cssText = 'position:fixed;inset:0;background:#050609;opacity:0;z-index:286;pointer-events:none;transition:opacity .55s ease'
+      this.uiRoot.appendChild(overlay)
+      requestAnimationFrame(() => { overlay.style.opacity = '1' })
+      setTimeout(() => {
+        this.player.position.set(-2.5, 1.6, -2.0)
+        this.player.yaw = 0
+        this.player.pitch = 0
+        this.player.velocity.set(0, 0, 0)
+        this.player.sitting = false
+        this.player.applyToCamera(this.camera)
+        this.camera.rotation.z = 0
+        this.camShake = 0
+        this.policeLine?.resetLine()
+        this.failCinematic = null
+        overlay.style.opacity = '0'
+        setTimeout(() => overlay.remove(), 600)
+        if (this.state === 'playing' && !this.chapterLocked) this.input.setEnabled(true)
+      }, 700)
+    }
   }
 
 
@@ -1155,11 +1256,14 @@ export class Game {
     const screen = this.tvGroup.userData.tvScreen as THREE.Mesh | undefined
     if (screen) screen.visible = powered
     if (powered) {
-      this.tvVideo.currentTime = 0
+      // User gesture (E key) — unlock audio
+      this.tvVideo.muted = false
+      this.tvVideo.volume = 0.92
+      try { this.tvVideo.currentTime = 0 } catch { /* */ }
       void this.tvVideo.play().catch(() => {
-        // If the browser blocks audio playback, keep the footage available silently.
         if (this.tvVideo) {
-          this.tvVideo.muted = true
+          // Retry once unmuted after resume
+          this.tvVideo.muted = false
           void this.tvVideo.play().catch(() => console.warn('TV playback was blocked by the browser'))
         }
       })
@@ -1251,26 +1355,29 @@ export class Game {
       this.player.applyToCamera(this.camera)
     }
 
-    // Dialogue beats (player stays facing Saman)
+    // Dialogue beats + matching voice (Saman / Mani)
     if (t >= 1.2 && this.ending.phase < 1) {
       this.ending.phase = 1
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 2800)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 3400)
+      void audio.playDialogue('sfx/dialogue/saman_line1.mp3', 1.0)
     }
-    if (t >= 4.0 && this.ending.phase < 2) {
+    if (t >= 4.8 && this.ending.phase < 2) {
       this.ending.phase = 2
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 3200)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 3800)
+      void audio.playDialogue('sfx/dialogue/saman_line2.mp3', 1.0)
     }
-    if (t >= 7.2 && this.ending.phase < 3) {
+    if (t >= 9.0 && this.ending.phase < 3) {
       this.ending.phase = 3
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 2800)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 3200)
+      void audio.playDialogue('sfx/dialogue/mani_line1.mp3', 1.0)
     }
 
     // Fade after conversation
-    if (t >= 10.0 && this.ending.phase < 4) {
+    if (t >= 12.4 && this.ending.phase < 4) {
       this.ending.phase = 4
       this.endingFadeEl?.classList.add('active')
     }
-    if (t >= 11.6 && this.ending.phase < 5) {
+    if (t >= 14.0 && this.ending.phase < 5) {
       this.ending.phase = 5
       story.endChapter()
       saveSystem.save({
@@ -1409,7 +1516,9 @@ export class Game {
       }
     }
     updateInteractiveWardrobe(this.wardrobeGroup, dt)
+    if (this.failCinematic) this.updateFailCinematic(dt)
     if (this.ending) this.updateEnding(dt)
+    this.hud.update(dt)
     const t = this.clock.elapsedTime
 
     // Siren animation
@@ -1430,7 +1539,7 @@ export class Game {
       if (v.mesh.position.x < -45) v.mesh.position.x = 35
     }
 
-    if (this.state === 'playing' && !this.orientation.isBlocking() && !this.chapterLocked) {
+    if (this.state === 'playing' && !this.orientation.isBlocking() && !this.chapterLocked && !this.failCinematic) {
       if (!this.storyUI.isPhoneOpen()) {
         this.player.update(dt)
         if (this.playerShadow) {
@@ -1486,12 +1595,17 @@ export class Game {
           this.showInteractHint(this.tvGroup.userData.tvPowered ? 'E  ·  خاموش کردن تلویزیون' : 'E  ·  روشن کردن تلویزیون')
           if (this.input.consumeInteract()) this.toggleTV()
         } else if (this.wardrobeGroup && wardrobeDistance < 2.3) {
-          if (this.weaponSys.canPickup(this.player.position, this.wardrobeGroup)) {
+          if (!this.tvWatched) {
+            this.showInteractHint('اول تلویزیون را روشن کن و فیلم را ببین')
+          } else if (this.weaponSys.canPickup(this.player.position, this.wardrobeGroup)) {
             this.showInteractHint('E  ·  برداشتن اسلحه')
             if (this.input.consumeInteract()) {
               if (this.weaponSys.pickup(this.wardrobeGroup)) {
                 void this.weaponSys.ensureViewModel(this.camera)
-                this.storyUI.showSubtitle('اسلحه برداشته شد — کلیک چپ: شلیک', 2800)
+                this.weaponSys.equip(this.camera)
+                this.fpBody?.setArmed(true)
+                this.hud.setCrosshairVisible(true)
+                this.storyUI.showSubtitle('اسلحه آماده است — کلیک چپ: شلیک', 2800)
               }
             }
           } else {
