@@ -139,22 +139,49 @@ export function createCrowdHumanoid(
   skull.castShadow = false
   head.add(skull)
   const hair = new THREE.Mesh(GEO.hair, hairM)
-  hair.position.y = 0.05
+  hair.position.y = 0.06
+  hair.scale.set(1.05, 1.08, 1.05)
   head.add(hair)
-  // Eyes
-  for (const sx of [-0.04, 0.04]) {
+  // Brows
+  const browMat = mat('brow', 0x2a2018, 0.85)
+  for (const sx of [-0.045, 0.045]) {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.008, 0.012), browMat)
+    brow.position.set(sx, 0.055, 0.118)
+    brow.rotation.z = sx > 0 ? -0.12 : 0.12
+    head.add(brow)
+  }
+  // Eyes with lids
+  for (const sx of [-0.042, 0.042]) {
+    const socket = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), skin)
+    socket.position.set(sx, 0.02, 0.11)
+    socket.scale.set(1.1, 0.85, 0.7)
+    head.add(socket)
     const ew = new THREE.Mesh(GEO.eye, eyeWhite)
-    ew.position.set(sx, 0.02, 0.12)
+    ew.position.set(sx, 0.02, 0.125)
     head.add(ew)
     const ep = new THREE.Mesh(GEO.pupil, eyeDark)
-    ep.position.set(sx, 0.02, 0.135)
+    ep.position.set(sx, 0.02, 0.138)
     head.add(ep)
   }
-  // Mask
-  const mask = new THREE.Mesh(GEO.mask, maskM)
-  mask.position.set(0, -0.04, 0.06)
-  mask.scale.set(1.05, 0.7, 1.05)
-  head.add(mask)
+  // Nose
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.04, 6), skin)
+  nose.position.set(0, -0.005, 0.13)
+  nose.rotation.x = Math.PI / 2.4
+  head.add(nose)
+  // Mouth line
+  const mouth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.045, 0.008, 0.01),
+    mat('lip', 0x8a4a42, 0.7)
+  )
+  mouth.position.set(0, -0.045, 0.12)
+  head.add(mouth)
+  // Optional mask (not every NPC)
+  if (variant % 3 !== 0) {
+    const mask = new THREE.Mesh(GEO.mask, maskM)
+    mask.position.set(0, -0.035, 0.07)
+    mask.scale.set(1.05, 0.65, 1.0)
+    head.add(mask)
+  }
   group.add(head)
 
   const armL = new THREE.Mesh(GEO.arm, shirt)
