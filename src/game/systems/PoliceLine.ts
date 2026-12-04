@@ -182,6 +182,7 @@ export class PoliceLine {
       o.userData.isPoliceOfficer = true
       o.userData.hp = 100
       o.userData.alive = true
+      o.userData.dynamic = true
       o.userData.aggro = false
       o.userData.homeX = x
       o.userData.homeZ = z
@@ -231,7 +232,7 @@ export class PoliceLine {
       mesh.position.set(this.lineX + 0.62, 0.78, z)
       this.scene.add(mesh)
       this.sirenMeshes.push(mesh)
-      const light = new THREE.PointLight(color, 0, 7, 2)
+      const light = new THREE.PointLight(color, 0, 6, 2.2)
       light.position.copy(mesh.position)
       this.scene.add(light)
       this.sirenLights.push(light)
@@ -263,7 +264,7 @@ export class PoliceLine {
         mesh.position.set(ox, roofY, 0)
         car.add(mesh)
         this.sirenMeshes.push(mesh)
-        const light = new THREE.PointLight(color, 0, 14, 1.6)
+        const light = new THREE.PointLight(color, 0, 10, 1.8)
         light.position.set(ox, roofY + 0.05, 0)
         car.add(light)
         this.sirenLights.push(light)
