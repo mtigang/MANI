@@ -50,6 +50,9 @@ export class AudioManager {
     this.applyVolumes(settings.get())
     // Warm common SFX without blocking the main thread
     void this.preloadBuffer('sfx/pistol-shot.mp3')
+    void this.preloadBuffer('sfx/dialogue/saman_line1.mp3')
+    void this.preloadBuffer('sfx/dialogue/saman_line2.mp3')
+    void this.preloadBuffer('sfx/dialogue/mani_line1.mp3')
   }
 
   applyVolumes(s: GameSettings) {
@@ -125,6 +128,36 @@ export class AudioManager {
     void this.preloadBuffer('sfx/pistol-shot.mp3').then((buf) => {
       if (buf) this.playBuffer(buf, 0.9, 0.98 + Math.random() * 0.04)
     })
+  }
+
+  private dialogueSrc: AudioBufferSourceNode | null = null
+
+  /** Play a pre-baked dialogue line (MP3 under assets/). Stops previous line. */
+  async playDialogue(relPath: string, volume = 1.0) {
+    this.ensure()
+    if (this.ctx?.state === 'suspended') void this.ctx.resume()
+    if (this.dialogueSrc) {
+      try { this.dialogueSrc.stop() } catch { /* */ }
+      this.dialogueSrc = null
+    }
+    const buf = await this.preloadBuffer(relPath)
+    if (!buf || !this.ctx || !this.sfxGain) return
+    const src = this.ctx.createBufferSource()
+    src.buffer = buf
+    const g = this.ctx.createGain()
+    g.gain.value = volume
+    src.connect(g)
+    g.connect(this.sfxGain)
+    src.start()
+    this.dialogueSrc = src
+    src.onended = () => { if (this.dialogueSrc === src) this.dialogueSrc = null }
+  }
+
+  stopDialogue() {
+    if (this.dialogueSrc) {
+      try { this.dialogueSrc.stop() } catch { /* */ }
+      this.dialogueSrc = null
+    }
   }
 
   /** Keep Web Audio's listener aligned with the first-person camera (throttled). */
@@ -388,7 +421,7 @@ export class AudioManager {
     panner.maxDistance = 60
     panner.rolloffFactor = 1.2
     const g = this.ctx.createGain()
-    g.gain.value = 0.12
+    g.gain.value = 0.28
     const o1 = this.ctx.createOscillator()
     o1.type = 'sawtooth'
     o1.frequency.value = 680
