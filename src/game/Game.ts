@@ -104,16 +104,27 @@ export class Game {
   private fpsAccum = 0
   private fpsFrames = 0
   private bootProgress: ((pct: number, label?: string) => void) | null = null
+  private tvUpdateAccum = 0
+  private streamerAccum = 0
+  private staticSceneFrozen = false
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: settings.get().graphicsQuality === 'ultra',
-      powerPreference: 'high-performance'
+      powerPreference: 'high-performance',
+      stencil: false,
+      depth: true,
+      alpha: false,
+      // Logarithmic depth is expensive; not needed at our scale
+      logarithmicDepthBuffer: false
     })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.2
+    // Skip sorting static opaque scenes less often — Three still sorts transparent
+    this.renderer.sortObjects = true
+    this.renderer.info.autoReset = true
     // Pixel ratio + shadows applied via settings.applyToRenderer below
 
     this.scene = new THREE.Scene()
@@ -477,6 +488,7 @@ export class Game {
     await this.loadOutdoor()
     this.raycastMeshesDirty = true
     this.rebuildRaycastMeshes()
+    this.freezeStaticScene()
     this.setLoadingText('محیط بیرونی آماده', 90)
     // Preload fire truck so spawn is instant when player hits the street
     void this.vehicleManager.preload()
@@ -615,16 +627,14 @@ export class Game {
     )
     bulb.position.set(0, 3.85, 0)
     this.scene.add(bulb)
-    const mainLight = new THREE.PointLight(0xfff4e4, 6.5, 26, 0.9)
+    const mainLight = new THREE.PointLight(0xfff4e4, 7.2, 28, 0.85)
     mainLight.position.set(0, 3.5, 0)
-    mainLight.castShadow = false // indoor fill — avoid second shadow cascade cost
+    mainLight.castShadow = false
     this.scene.add(mainLight)
-    // Corner fills so far walls/furniture stay readable
-    for (const [lx, lz] of [[-3.5, -3.2], [3.5, 2.8], [-3.2, 2.5]]) {
-      const pl = new THREE.PointLight(0xffe8c8, 1.4, 9, 1.2)
-      pl.position.set(lx, 2.6, lz)
-      this.scene.add(pl)
-    }
+    // One secondary fill instead of three corner PointLights (each PointLight is a full extra pass)
+    const corner = new THREE.PointLight(0xffe8c8, 1.8, 14, 1.15)
+    corner.position.set(-2.8, 2.6, -2.4)
+    this.scene.add(corner)
   }
 
   private async placeFurniture() {
@@ -1478,6 +1488,32 @@ export class Game {
   }
 
 
+  /** Mark static world meshes so Three.js skips matrix updates every frame. */
+  private freezeStaticScene() {
+    if (this.staticSceneFrozen) return
+    this.staticSceneFrozen = true
+    this.scene.traverse((o) => {
+      // Keep animated / player-attached nodes live
+      if (
+        o === this.camera ||
+        o.userData.crowdAnim ||
+        o.userData.isPoliceOfficer ||
+        o.userData.isWardrobeGun ||
+        o.name === 'glock_slide' ||
+        o.name === 'glock_trigger'
+      ) return
+      let p: THREE.Object3D | null = o
+      while (p) {
+        if (p === this.camera || p.userData.crowdAnim || p.userData.isPoliceOfficer) return
+        p = p.parent
+      }
+      // Door hinge, Saman, vehicles, wardrobe doors animate — skip by userData flag if set
+      if (o.userData.dynamic) return
+      o.matrixAutoUpdate = false
+      o.updateMatrix()
+    })
+  }
+
   private rebuildRaycastMeshes() {
     this.raycastMeshes = []
     this.scene.traverse((o) => {
@@ -1508,7 +1544,12 @@ export class Game {
       this.fpsFrames = 0
     }
     if (this.tvGroup?.userData.tvPowered) {
-      updateRealisticTV(this.tvGroup, this.tvVideo)
+      // TV canvas blit is expensive — ~15 Hz is enough for news footage
+      this.tvUpdateAccum += dt
+      if (this.tvUpdateAccum >= 0.066) {
+        this.tvUpdateAccum = 0
+        updateRealisticTV(this.tvGroup, this.tvVideo)
+      }
       if (this.tvVideo) {
         const d = this.player.position.distanceTo(this.tvGroup.position)
         const vol = Math.max(0, Math.min(1, 1 - (d - 2.2) / 12))
@@ -1521,15 +1562,20 @@ export class Game {
     this.hud.update(dt)
     const t = this.clock.elapsedTime
 
-    // Siren animation
+    // Siren animation — only when player is near the blockade (PointLight updates are costly)
     if (this.sirenLights.length >= 2) {
-      const pulse = (Math.sin(t * 8) + 1) * 0.5
-      for (let i = 0; i < this.sirenLights.length; i++) {
-        this.sirenLights[i].intensity = 2.5 + ((i % 2 === 0) ? pulse : 1 - pulse) * 4.5
+      const nearSiren = this.state === 'playing' && this.player.position.x < 5 && this.player.position.z > 6
+      if (nearSiren) {
+        const pulse = (Math.sin(t * 8) + 1) * 0.5
+        for (let i = 0; i < this.sirenLights.length; i++) {
+          this.sirenLights[i].intensity = 1.8 + ((i % 2 === 0) ? pulse : 1 - pulse) * 3.2
+        }
+        this.sirenMeshes.forEach((m, i) => {
+          (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.0 + ((i % 2 === 0) ? pulse : 1 - pulse) * 1.6
+        })
+      } else {
+        for (let i = 0; i < this.sirenLights.length; i++) this.sirenLights[i].intensity = 0
       }
-      this.sirenMeshes.forEach((m, i) => {
-        (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2 + ((i % 2 === 0) ? pulse : 1 - pulse) * 2.0
-      })
     }
 
     // Moving vehicles
@@ -1643,9 +1689,13 @@ export class Game {
       }
 
       // Police line AI
-      void this.streamer?.update(this.player.position).then((changed) => {
-        if (changed) this.raycastMeshesDirty = true
-      })
+      this.streamerAccum += dt
+      if (this.streamerAccum >= 0.35) {
+        this.streamerAccum = 0
+        void this.streamer?.update(this.player.position).then((changed) => {
+          if (changed) this.raycastMeshesDirty = true
+        })
+      }
       this.saman?.update(this.player.position, dt)
       updateAllCrowd(dt, t, this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
       // Active crowd colliders only
