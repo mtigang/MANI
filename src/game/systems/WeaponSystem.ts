@@ -5,7 +5,7 @@ import { audio } from '../core/AudioManager'
 /** Muzzle position in the pistol's local space (barrel points toward -Z). */
 const MUZZLE_LOCAL = new THREE.Vector3(0, 0.048, -0.194)
 /** Lower-right first-person hold – sits in the grip hand, barrel toward screen center. */
-const VIEW_POS = new THREE.Vector3(0.22, -0.26, -0.42)
+const VIEW_POS = new THREE.Vector3(0.18, -0.22, -0.38)
 const VIEW_YAW = 0.12
 const VIEW_PITCH = 0.06
 const VIEW_ROLL = -0.08
@@ -182,6 +182,8 @@ function getGlockClone(): THREE.Group {
 }
 
 export class WeaponSystem {
+  /** Fired when a shot is taken — used for crosshair bloom */
+  onKick: ((amount: number) => void) | null = null
   private worldProp: THREE.Group | null = null
   private viewModel: THREE.Group | null = null
   private camera: THREE.PerspectiveCamera | null = null
@@ -366,7 +368,7 @@ export class WeaponSystem {
     blockers: THREE.Object3D[]
   ): { point: THREE.Vector3; object: THREE.Object3D | null; distance: number; kind: 'officer' | 'world' | 'miss' } | null {
     if (!this.equipped || this.cooldown > 0) return null
-    this.cooldown = 0.32
+    this.cooldown = 0.18
 
     // Animation + effects
     this.recoilVel += 21
@@ -382,6 +384,7 @@ export class WeaponSystem {
     if (this.fovKick <= 0.001) this.baseFov = camera.fov
     this.fovKick = 1
     audio.playPistolShot()
+    this.onKick?.(0.55 + Math.random() * 0.45)
 
     this.raycaster.setFromCamera(this.ndc, camera)
     this.raycaster.far = 70
