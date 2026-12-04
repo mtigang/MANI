@@ -313,11 +313,22 @@ export class PoliceLine {
     root.userData.hp = 0
     root.userData.dying = true
     root.userData.deathT = 0
-    // Death: fall on side — any blood already parented to this root stays glued
-    root.rotation.z = (Math.random() > 0.5 ? 1 : -1) * 1.15
-    root.rotation.x = 0.35
-    root.position.y = 0.12
-    root.updateMatrixWorld(true)
+    // Smooth fall — store start pose, animate in update()
+    const side = Math.random() > 0.5 ? 1 : -1
+    root.userData.deathFrom = {
+      rx: root.rotation.x,
+      rz: root.rotation.z,
+      ry: root.rotation.y,
+      y: root.position.y
+    }
+    root.userData.deathTo = {
+      rx: 0.55 + Math.random() * 0.25,
+      rz: side * (1.05 + Math.random() * 0.25),
+      ry: root.rotation.y + side * 0.35,
+      y: 0.08
+    }
+    root.userData.deathDur = 0.85
+    root.matrixAutoUpdate = true
     root.traverse((c) => {
       const m = c as THREE.Mesh
       if (m.isMesh) {
@@ -384,7 +395,35 @@ export class PoliceLine {
     onWarn: (msg: string) => void,
     onClear: () => void
   ): boolean {
-    if (!this.ready || this.failed) return false
+    if (!this.ready) return false
+    // Smooth death falls for killed officers
+    this.officers.forEach((o) => {
+      if (!o.userData.dying) return
+      o.userData.deathT = (o.userData.deathT as number) + dt
+      const dur = (o.userData.deathDur as number) || 0.85
+      const u = Math.min(1, (o.userData.deathT as number) / dur)
+      // ease-out cubic for natural collapse
+      const e = 1 - Math.pow(1 - u, 3)
+      const from = o.userData.deathFrom as { rx: number; rz: number; ry: number; y: number }
+      const to = o.userData.deathTo as { rx: number; rz: number; ry: number; y: number }
+      if (from && to) {
+        o.rotation.x = from.rx + (to.rx - from.rx) * e
+        o.rotation.z = from.rz + (to.rz - from.rz) * e
+        o.rotation.y = from.ry + (to.ry - from.ry) * e
+        o.position.y = from.y + (to.y - from.y) * e
+      }
+      // limp baton arm
+      const arm = o.userData.batonArm as THREE.Group | undefined
+      if (arm) {
+        arm.rotation.x = -0.4 * e
+        arm.rotation.z = 0.6 * e
+      }
+      if (u >= 1) {
+        o.userData.dying = false
+        o.updateMatrixWorld(true)
+      }
+    })
+    if (this.failed) return false
     const pulse = (Math.sin(t * 10) + 1) * 0.5
 
     // Combat: remaining officers rush the player after a kill

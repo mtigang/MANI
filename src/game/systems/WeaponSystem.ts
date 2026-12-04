@@ -233,10 +233,11 @@ export class WeaponSystem {
   /** 1 = draw if owned */
   equip(camera: THREE.PerspectiveCamera) {
     if (!this.hasWeapon) return false
+    const was = this.equipped
     this.equipped = true
     this.ensureViewModel(camera)
     if (this.viewModel) this.viewModel.visible = true
-    audio.playClick()
+    if (!was) audio.playClick()
     return true
   }
 
@@ -300,6 +301,7 @@ export class WeaponSystem {
   }
 
   update(dt: number) {
+    this.updateBlood(dt)
     if (this.cooldown > 0) this.cooldown -= dt
 
     // Spring recoil (whole gun kicks back and the muzzle rises)
@@ -492,23 +494,49 @@ export class WeaponSystem {
         p = p.parent
       }
     }
-    const count = body ? 5 : 2
+    // Layered stuck splatters on the body (no floating mid-air particles)
+    const count = body ? 7 : 3
     for (let i = 0; i < count; i++) {
       const blot = new THREE.Mesh(
         WeaponSystem.bloodGeo,
         WeaponSystem.bloodMat.clone()
       )
-      const s = 0.7 + Math.random() * 1.1
-      blot.scale.setScalar(s)
-      const offset = n.clone().multiplyScalar(0.02 + i * 0.01)
-      offset.x += (Math.random() - 0.5) * 0.08
-      offset.y += (Math.random() - 0.5) * 0.1
-      offset.z += (Math.random() - 0.5) * 0.08
+      const mat = blot.material as THREE.MeshBasicMaterial
+      mat.opacity = 0.55 + Math.random() * 0.35
+      const s = 0.45 + Math.random() * 1.35
+      // Start small, grow in via userData so it feels like a wet impact
+      blot.scale.setScalar(0.01)
+      blot.userData.bloodTargetScale = s
+      blot.userData.bloodGrow = 0
+      const offset = n.clone().multiplyScalar(0.018 + i * 0.012)
+      offset.x += (Math.random() - 0.5) * 0.11
+      offset.y += (Math.random() - 0.5) * 0.14
+      offset.z += (Math.random() - 0.5) * 0.11
       const pt = point.clone().add(offset)
       this.placeOnSurface(blot, pt, n, body)
       blot.userData.stuckBlood = true
+      blot.matrixAutoUpdate = true
       if (body) body.add(blot)
       else scene.add(blot)
+      // Track for grow animation
+      if (!this.growingBlood) this.growingBlood = []
+      this.growingBlood.push(blot)
+    }
+  }
+
+  private growingBlood: THREE.Mesh[] = []
+
+  /** Call each frame — scales blood blotches in smoothly after impact */
+  updateBlood(dt: number) {
+    if (!this.growingBlood.length) return
+    for (let i = this.growingBlood.length - 1; i >= 0; i--) {
+      const b = this.growingBlood[i]
+      b.userData.bloodGrow = Math.min(1, (b.userData.bloodGrow as number) + dt * 4.5)
+      const u = b.userData.bloodGrow as number
+      const e = 1 - Math.pow(1 - u, 2)
+      const target = (b.userData.bloodTargetScale as number) || 1
+      b.scale.setScalar(target * e)
+      if (u >= 1) this.growingBlood.splice(i, 1)
     }
   }
 

@@ -131,31 +131,48 @@ export class AudioManager {
   }
 
   private dialogueSrc: AudioBufferSourceNode | null = null
+  private dialogueGen = 0
 
   /** Play a pre-baked dialogue line (MP3 under assets/). Stops previous line.
    *  Resolves when the line fully finishes (or fails to load). */
   async playDialogue(relPath: string, volume = 1.0): Promise<void> {
     this.ensure()
-    if (this.ctx?.state === 'suspended') void this.ctx.resume()
+    if (this.ctx?.state === 'suspended') await this.ctx.resume()
+    // Stop previous without resolving its waiter via a generation counter
+    const gen = (this.dialogueGen = (this.dialogueGen || 0) + 1)
     if (this.dialogueSrc) {
+      try { this.dialogueSrc.onended = null } catch { /* */ }
       try { this.dialogueSrc.stop() } catch { /* */ }
       this.dialogueSrc = null
     }
     const buf = await this.preloadBuffer(relPath)
-    if (!buf || !this.ctx || !this.sfxGain) return
+    if (!buf || !this.ctx || !this.sfxGain) {
+      // Still wait a short beat so subtitle is readable if audio missing
+      await new Promise((r) => setTimeout(r, 2500))
+      return
+    }
+    if (gen !== this.dialogueGen) return // superseded
     const src = this.ctx.createBufferSource()
     src.buffer = buf
     const g = this.ctx.createGain()
-    g.gain.value = volume
+    // Dialogue slightly louder than general SFX so lines are clear
+    g.gain.value = Math.min(1.5, volume * 1.25)
     src.connect(g)
     g.connect(this.sfxGain)
     src.start()
     this.dialogueSrc = src
+    const durMs = Math.ceil(buf.duration * 1000) + 200 // pad so last syllable is heard
     await new Promise<void>((resolve) => {
-      src.onended = () => {
+      let done = false
+      const finish = () => {
+        if (done) return
+        done = true
         if (this.dialogueSrc === src) this.dialogueSrc = null
         resolve()
       }
+      src.onended = finish
+      // Hard fallback in case onended never fires on some browsers
+      setTimeout(finish, durMs + 400)
     })
   }
 

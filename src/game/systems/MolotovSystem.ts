@@ -15,42 +15,83 @@ export class MolotovSystem {
   private fireFx: THREE.Group | null = null
   private fireT = 0
   private cooldown = 0
+  private fireLight: THREE.PointLight | null = null
 
   get hasMolotov() { return this.owned }
   get isEquipped() { return this.equipped }
 
-  /** Build a simple bottle + rag + flame. */
+  /** Higher-detail bottle + soaked rag + live flame. */
   static createModel(lit = false): THREE.Group {
     const g = new THREE.Group()
     const glass = new THREE.MeshStandardMaterial({
-      color: 0x2a5a3a, transparent: true, opacity: 0.72, roughness: 0.25, metalness: 0.15
+      color: 0x1e4a28,
+      transparent: true,
+      opacity: 0.55,
+      roughness: 0.12,
+      metalness: 0.35,
+      envMapIntensity: 1.2
     })
     const liquid = new THREE.MeshStandardMaterial({
-      color: 0xc4a020, roughness: 0.55, emissive: 0x3a2808, emissiveIntensity: 0.15
+      color: 0xd4a010,
+      roughness: 0.45,
+      emissive: 0x4a2800,
+      emissiveIntensity: 0.22
     })
-    const cloth = new THREE.MeshStandardMaterial({ color: 0xd8d0c0, roughness: 0.9 })
-    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.22, 12), glass)
-    bottle.position.y = 0.11
+    const cloth = new THREE.MeshStandardMaterial({ color: 0xc8b8a0, roughness: 0.95 })
+    const cork = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 })
+    const labelMat = new THREE.MeshStandardMaterial({ color: 0xe8dcc8, roughness: 0.8 })
+
+    // Body
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.24, 16), glass)
+    bottle.position.y = 0.12
+    bottle.castShadow = true
     g.add(bottle)
-    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.046, 0.14, 10), liquid)
-    fill.position.y = 0.09
+    // Liquid fill
+    const fill = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 0.155, 14), liquid)
+    fill.position.y = 0.095
     g.add(fill)
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.06, 10), glass)
-    neck.position.y = 0.25
+    // Shoulder / neck
+    const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.048, 0.04, 12), glass)
+    shoulder.position.y = 0.26
+    g.add(shoulder)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.028, 0.07, 12), glass)
+    neck.position.y = 0.31
     g.add(neck)
-    const rag = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.1, 6), cloth)
-    rag.position.y = 0.32
-    rag.rotation.z = 0.25
+    // Paper label band
+    const label = new THREE.Mesh(new THREE.CylinderGeometry(0.051, 0.055, 0.07, 16, 1, true), labelMat)
+    label.position.y = 0.13
+    g.add(label)
+    // Cork
+    const stopper = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.03, 8), cork)
+    stopper.position.y = 0.355
+    g.add(stopper)
+    // Rag stuffed in neck
+    const rag = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.022, 0.12, 8), cloth)
+    rag.position.y = 0.4
+    rag.rotation.z = 0.2
     g.add(rag)
+    const ragTip = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), cloth)
+    ragTip.position.set(0.02, 0.46, 0)
+    g.add(ragTip)
+
     if (lit) {
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.03, 0.1, 6),
-        new THREE.MeshBasicMaterial({ color: 0xff6a20, transparent: true, opacity: 0.9 })
-      )
-      flame.position.y = 0.4
-      g.add(flame)
-      const glow = new THREE.PointLight(0xff8020, 1.2, 4, 2)
-      glow.position.y = 0.4
+      // Multi-layer flame
+      for (let i = 0; i < 3; i++) {
+        const flame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.025 - i * 0.005, 0.09 + i * 0.04, 7),
+          new THREE.MeshBasicMaterial({
+            color: i === 0 ? 0xffee88 : i === 1 ? 0xff8020 : 0xff4010,
+            transparent: true,
+            opacity: 0.85 - i * 0.15,
+            depthWrite: false
+          })
+        )
+        flame.position.y = 0.48 + i * 0.02
+        flame.userData.flameLayer = i
+        g.add(flame)
+      }
+      const glow = new THREE.PointLight(0xff7010, 1.6, 5, 2)
+      glow.position.y = 0.5
       g.add(glow)
     }
     return g
@@ -74,9 +115,9 @@ export class MolotovSystem {
   private ensureView(camera: THREE.PerspectiveCamera) {
     if (this.viewModel) return
     const m = MolotovSystem.createModel(true)
-    m.scale.setScalar(1.8)
-    m.position.set(0.22, -0.2, -0.35)
-    m.rotation.set(0.15, 0.4, -0.2)
+    m.scale.setScalar(2.0)
+    m.position.set(0.24, -0.18, -0.38)
+    m.rotation.set(0.2, 0.45, -0.15)
     m.frustumCulled = false
     camera.add(m)
     this.viewModel = m
@@ -96,16 +137,16 @@ export class MolotovSystem {
       this.viewModel = null
     }
     const mesh = MolotovSystem.createModel(true)
-    mesh.scale.setScalar(1.15)
+    mesh.scale.setScalar(1.25)
     const origin = camera.getWorldPosition(new THREE.Vector3())
     const dir = new THREE.Vector3()
     camera.getWorldDirection(dir)
-    mesh.position.copy(origin).addScaledVector(dir, 0.4)
+    mesh.position.copy(origin).addScaledVector(dir, 0.45)
     scene.add(mesh)
-    const speed = 14
+    const speed = 15
     this.inFlight = {
       mesh,
-      vel: dir.multiplyScalar(speed).add(new THREE.Vector3(0, 2.2, 0)),
+      vel: dir.multiplyScalar(speed).add(new THREE.Vector3(0, 2.4, 0)),
       age: 0
     }
     audio.playClick()
@@ -114,19 +155,23 @@ export class MolotovSystem {
 
   update(dt: number, scene: THREE.Scene, stationBox: THREE.Box3 | null): 'hit' | null {
     if (this.cooldown > 0) this.cooldown -= dt
+    // Animate view-model flame layers
     if (this.viewModel) {
-      const flame = this.viewModel.children.find(
-        (c) => (c as THREE.Mesh).isMesh && (c as THREE.Mesh).geometry?.type === 'ConeGeometry'
-      ) as THREE.Mesh | undefined
-      if (flame) flame.scale.y = 0.9 + Math.sin(performance.now() * 0.02) * 0.15
+      this.viewModel.children.forEach((c) => {
+        if (c.userData.flameLayer !== undefined) {
+          const i = c.userData.flameLayer as number
+          const wobble = 0.85 + Math.sin(performance.now() * 0.018 + i) * 0.2
+          c.scale.set(wobble, 0.9 + Math.sin(performance.now() * 0.025 + i * 1.3) * 0.2, wobble)
+        }
+      })
     }
     if (this.inFlight) {
       const f = this.inFlight
       f.age += dt
-      f.vel.y -= 12 * dt
+      f.vel.y -= 13 * dt
       f.mesh.position.addScaledVector(f.vel, dt)
-      f.mesh.rotation.x += dt * 6
-      f.mesh.rotation.z += dt * 4
+      f.mesh.rotation.x += dt * 7
+      f.mesh.rotation.z += dt * 5
       let hit = false
       if (stationBox && stationBox.containsPoint(f.mesh.position)) hit = true
       if (f.mesh.position.y < 0.05 || f.age > 3.5) hit = true
@@ -140,17 +185,29 @@ export class MolotovSystem {
     }
     if (this.fireFx) {
       this.fireT += dt
+      // Flicker light
+      if (this.fireLight) {
+        this.fireLight.intensity = 5.5 + Math.sin(this.fireT * 14) * 1.8 + Math.random() * 0.8
+      }
       this.fireFx.children.forEach((c, i) => {
-        c.position.y += dt * (0.4 + (i % 3) * 0.2)
-        c.scale.multiplyScalar(1 + dt * 0.3)
+        if ((c as THREE.PointLight).isLight) return
+        const rise = 0.55 + (i % 4) * 0.18
+        c.position.y += dt * rise
+        // sway
+        c.position.x += Math.sin(this.fireT * 3 + i) * dt * 0.15
+        c.position.z += Math.cos(this.fireT * 2.5 + i * 0.7) * dt * 0.12
+        const grow = 1 + dt * (0.35 + (i % 3) * 0.08)
+        c.scale.multiplyScalar(grow)
         const m = c as THREE.Mesh
         if (m.material && (m.material as THREE.MeshBasicMaterial).opacity !== undefined) {
-          ;(m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - this.fireT * 0.25)
+          const base = 1 - this.fireT * 0.12
+          ;(m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, base * (0.7 + (i % 3) * 0.1))
         }
       })
-      if (this.fireT > 8) {
+      if (this.fireT > 12) {
         scene.remove(this.fireFx)
         this.fireFx = null
+        this.fireLight = null
       }
     }
     return null
@@ -159,23 +216,59 @@ export class MolotovSystem {
   private spawnFire(scene: THREE.Scene, pos: THREE.Vector3) {
     const g = new THREE.Group()
     g.position.copy(pos)
-    g.position.y = Math.max(0.1, pos.y)
-    for (let i = 0; i < 14; i++) {
+    g.position.y = Math.max(0.05, pos.y * 0.3)
+
+    // Ground scorch
+    const scorch = new THREE.Mesh(
+      new THREE.CircleGeometry(1.8, 16),
+      new THREE.MeshBasicMaterial({ color: 0x1a0800, transparent: true, opacity: 0.7, depthWrite: false })
+    )
+    scorch.rotation.x = -Math.PI / 2
+    scorch.position.y = 0.02
+    g.add(scorch)
+
+    // Tall layered flames
+    for (let i = 0; i < 22; i++) {
+      const h = 1.1 + Math.random() * 2.2
+      const r = 0.2 + Math.random() * 0.45
       const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.25 + Math.random() * 0.35, 0.8 + Math.random() * 1.4, 5),
+        new THREE.ConeGeometry(r, h, 6),
         new THREE.MeshBasicMaterial({
-          color: i % 2 === 0 ? 0xff5a10 : 0xffc030,
+          color: i % 3 === 0 ? 0xfff0a0 : i % 3 === 1 ? 0xff7018 : 0xff3010,
           transparent: true,
-          opacity: 0.85,
+          opacity: 0.75 + Math.random() * 0.2,
           depthWrite: false
         })
       )
-      flame.position.set((Math.random() - 0.5) * 2.2, Math.random() * 0.4, (Math.random() - 0.5) * 1.5)
+      flame.position.set(
+        (Math.random() - 0.5) * 2.8,
+        h * 0.35 + Math.random() * 0.3,
+        (Math.random() - 0.5) * 2.0
+      )
+      flame.rotation.y = Math.random() * Math.PI
       g.add(flame)
     }
-    const light = new THREE.PointLight(0xff6010, 4.5, 18, 1.4)
-    light.position.y = 1.2
+
+    // Smoke wisps (dark semi-transparent cones rising slower)
+    for (let i = 0; i < 8; i++) {
+      const smoke = new THREE.Mesh(
+        new THREE.ConeGeometry(0.35 + Math.random() * 0.4, 1.4 + Math.random(), 5),
+        new THREE.MeshBasicMaterial({
+          color: 0x2a2a2a,
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false
+        })
+      )
+      smoke.position.set((Math.random() - 0.5) * 1.5, 1.5 + Math.random(), (Math.random() - 0.5) * 1.2)
+      g.add(smoke)
+    }
+
+    const light = new THREE.PointLight(0xff6010, 7, 22, 1.3)
+    light.position.y = 1.6
     g.add(light)
+    this.fireLight = light
+
     scene.add(g)
     this.fireFx = g
     this.fireT = 0

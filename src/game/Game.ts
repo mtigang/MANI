@@ -663,7 +663,7 @@ export class Game {
     }
     this.setLoadingText('چیدمان مبلمان…', 30)
     this.wardrobeGroup = createInteractiveWardrobe(this.scene, -5.2, -0.65, Math.PI / 2)
-    this.addCollider(-5.2, -0.65, 0.48, 0.82)
+    this.addCollider(-5.2, -0.65, 0.42, 0.55)
     await Promise.all([
       load('sofa', 0, 2.5, Math.PI, 1.05),
       load('sofa', 0, -1.8, 0, 1.05),
@@ -673,7 +673,7 @@ export class Game {
     this.setLoadingText('میز، تخت و آشپزخانه…', 38)
     await Promise.all([
       load('coffeeTable', 0, 0.3, 0, 0.45),
-      load('bed', -4.45, -4.55, Math.PI / 2, 1.35),
+      load('bed', -4.45, -4.35, Math.PI / 2, 1.35),
       load('chair', 4.2, 1.5, -Math.PI / 3, 1.0),
       load('floorLamp', 4.0, 3.0, 0, 1.7),
       this.weaponSys.placeInWardrobe(this.wardrobeGroup),
@@ -684,7 +684,7 @@ export class Game {
     this.addCollider(2.5, 0.3, 0.6, 1.3)
     this.addCollider(-2.5, 0.3, 0.6, 1.3)
     this.addCollider(0, 0.3, 0.75, 0.5)
-    this.addCollider(-4.45, -4.55, 1.35, 1.15)
+    this.addCollider(-4.45, -4.35, 1.35, 1.15)
     this.addCollider(4.2, 1.5, 0.35, 0.35)
 
   }
@@ -767,13 +767,13 @@ export class Game {
     // Near buildings — tight spacing so facades touch (no street gaps)
     const nearJobs: Promise<void>[] = []
     for (let i = -3; i <= 3; i++) {
-      const x = i * 4.55
+      const x = i * 4.35
       const floors = 3 + (Math.abs(i) % 4)
       nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 21.8, 4.7, 5.6, floors, i + 3))
     }
     for (let i = -3; i <= 3; i++) {
       if (i >= -1 && i <= 1) continue
-      const x = i * 4.55
+      const x = i * 4.35
       const floors = 2 + (Math.abs(i) % 3)
       nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 6.9, 4.7, 5.0, floors, i + 5))
     }
@@ -861,11 +861,11 @@ export class Game {
       build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = 4; i <= 9; i++) {
-          const x = i * 4.55
+          const x = i * 4.35
           jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 4.7, 5.6, 3 + (i % 3), i))
           // Reserve the building slot nearest Saman for the police station.
           if (i !== 9) {
-            jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.55, 6.9, 4.7, 5.0, 2 + (i % 2), i + 2))
+            jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.35, 6.9, 4.7, 5.0, 2 + (i % 2), i + 2))
           }
         }
         await Promise.all(jobs)
@@ -890,9 +890,9 @@ export class Game {
       build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = -6; i <= -4; i++) {
-          const x = i * 4.55
+          const x = i * 4.35
           jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 4.7, 5.6, 3, i + 10))
-          jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.55, 6.9, 4.7, 5.0, 2, i + 12))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.35, 6.9, 4.7, 5.0, 2, i + 12))
         }
         await Promise.all(jobs)
       }
@@ -1381,17 +1381,17 @@ export class Game {
     if (t >= 1.0 && this.ending.phase === 0) {
       this.ending.phase = 1
       // subtitle held longer than VO so text never vanishes mid-speech
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 6200)
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 7000)
       void audio.playDialogue('sfx/dialogue/saman_line1.mp3', 1.0).then(() => {
         if (!this.ending || this.ending.phase !== 1) return
         this.ending.phase = 2
         this.ending.t = Math.max(this.ending.t, 1.0) // keep clock stable
-        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 6600)
+        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 7500)
         return audio.playDialogue('sfx/dialogue/saman_line2.mp3', 1.0)
       }).then(() => {
         if (!this.ending || this.ending.phase !== 2) return
         this.ending.phase = 3
-        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 4800)
+        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 5500)
         return audio.playDialogue('sfx/dialogue/mani_line1.mp3', 1.0)
       }).then(() => {
         if (!this.ending || this.ending.phase !== 3) return
@@ -1694,8 +1694,9 @@ export class Game {
           } else if (this.weaponSys.canPickup(this.player.position, this.wardrobeGroup)) {
             this.showInteractHint('E  ·  برداشتن اسلحه')
             if (this.input.consumeInteract()) {
+              // Warm view-model first so equip never hitches / glitches into camera
+              this.weaponSys.warmup(this.camera)
               if (this.weaponSys.pickup(this.wardrobeGroup)) {
-                void this.weaponSys.ensureViewModel(this.camera)
                 this.weaponSys.equip(this.camera)
                 this.fpBody?.setArmed(true)
                 this.hud.setCrosshairVisible(true)
