@@ -15,7 +15,7 @@ export class MolotovSystem {
   private fireFx: THREE.Group | null = null
   private fireT = 0
   private cooldown = 0
-  private camera: THREE.PerspectiveCamera | null = null
+  private _camera: THREE.PerspectiveCamera | null = null
 
   get hasMolotov() { return this.owned }
   get isEquipped() { return this.equipped }
@@ -60,7 +60,7 @@ export class MolotovSystem {
   giveToPlayer(camera: THREE.PerspectiveCamera) {
     this.owned = true
     this.equipped = true
-    this.camera = camera
+    this._camera = camera
     this.ensureView(camera)
   }
 
@@ -87,7 +87,7 @@ export class MolotovSystem {
   tryThrow(
     camera: THREE.PerspectiveCamera,
     scene: THREE.Scene,
-    stationCenter: THREE.Vector3 | null
+    _stationCenter: THREE.Vector3 | null
   ): boolean {
     if (!this.owned || !this.equipped || this.cooldown > 0 || this.inFlight) return false
     this.cooldown = 1.2

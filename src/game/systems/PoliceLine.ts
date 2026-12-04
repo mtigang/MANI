@@ -327,7 +327,7 @@ export class PoliceLine {
           return
         }
         const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
-        if (mat && mat.color && !(mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+        if (mat && mat.color && !((mat as unknown) as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
           mat.color.offsetHSL(0, 0.05, -0.18)
           mat.needsUpdate = true
         }
