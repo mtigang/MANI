@@ -117,18 +117,19 @@ export class SettingsManager {
     const q = this.settings.graphicsQuality
     const dpr = window.devicePixelRatio || 1
     const mobile = detectDevice() === 'mobile'
-    // GPU cost scales with (pixelRatio)^2 — keep caps conservative for browser games.
+    // GPU cost ~ (pixelRatio)^2. Cap hard so 2x/3x displays stay playable.
     const pixelRatioCaps = {
-      low: mobile ? 0.7 : 0.85,
-      medium: mobile ? 0.85 : 1.0,
-      high: mobile ? 1.0 : 1.25,
-      ultra: mobile ? 1.15 : 1.5
+      low: mobile ? 0.65 : 0.75,
+      medium: mobile ? 0.8 : 0.95,
+      high: mobile ? 0.95 : 1.0,
+      ultra: mobile ? 1.1 : 1.25
     } satisfies Record<GraphicsQuality, number>
 
     renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
-    // Shadows only on high/ultra desktop. BasicShadowMap is much cheaper than PCFSoft.
+    // Shadows: desktop high/ultra only. BasicShadowMap (1) is far cheaper than PCFSoft (2).
     renderer.shadowMap.enabled = !mobile && (q === 'high' || q === 'ultra')
-    renderer.shadowMap.type = q === 'ultra' ? 2 : 1 // Soft only on ultra
+    renderer.shadowMap.type = 1 // BasicShadowMap always — soft shadows cost fill-rate
+    renderer.shadowMap.autoUpdate = true
     renderer.setSize(window.innerWidth, window.innerHeight, false)
   }
 
