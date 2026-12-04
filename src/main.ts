@@ -9,43 +9,54 @@ const statusEl = document.getElementById('load-status') as HTMLParagraphElement
 const pctEl = document.getElementById('load-pct') as HTMLParagraphElement
 const nodes = Array.from(document.querySelectorAll('.load-node')) as HTMLElement[]
 
-/** Smooth displayed progress — never jumps; eases toward target. */
+/** Smooth boot bar: eases to target, never freezes, never snaps 30→99. */
 let displayPct = 0
 let targetPct = 0
 let targetLabel = 'آغاز داستان…'
-let animating = false
+let lastTargetAt = performance.now()
+let finished = false
 
-function paintProgress(p: number, label?: string) {
-  const v = Math.max(0, Math.min(100, Math.round(p)))
-  fill.style.width = `${v}%`
-  glow.style.left = `${v}%`
-  loading.querySelector('.load-timeline')?.setAttribute('aria-valuenow', String(v))
-  pctEl.textContent = `${v}%`
+function paint(p: number, label?: string) {
+  const v = Math.max(0, Math.min(100, p))
+  fill.style.width = `${v.toFixed(1)}%`
+  glow.style.left = `${v.toFixed(1)}%`
+  loading.querySelector('.load-timeline')?.setAttribute('aria-valuenow', String(Math.round(v)))
+  pctEl.textContent = `${Math.round(v)}%`
   if (label) statusEl.textContent = label
   nodes.forEach((n) => {
     const at = Number(n.dataset.at || 0)
-    n.classList.toggle('is-on', v >= at)
+    n.classList.toggle('is-on', v >= at - 0.5)
   })
 }
 
-function tickProgress() {
-  animating = true
-  const diff = targetPct - displayPct
-  if (Math.abs(diff) < 0.2) {
-    displayPct = targetPct
-    paintProgress(displayPct, targetLabel)
-    if (displayPct >= 100) {
-      animating = false
-      return
-    }
-  } else {
-    // Ease: faster when far, slower near target — feels like a real timeline
-    const step = Math.max(0.4, Math.abs(diff) * 0.09)
-    displayPct += Math.sign(diff) * step
-    paintProgress(displayPct, targetLabel)
+function frame() {
+  if (finished && displayPct >= 99.9) {
+    displayPct = 100
+    paint(100, targetLabel)
+    return
   }
-  requestAnimationFrame(tickProgress)
+
+  const now = performance.now()
+  // Soft crawl while a long stage is running so the bar never "sticks"
+  if (!finished && targetPct < 99 && now - lastTargetAt > 400) {
+    const ceiling = Math.min(targetPct + 6, 97)
+    if (displayPct < ceiling - 0.3) {
+      targetPct = Math.max(targetPct, Math.min(ceiling, displayPct + 1.2))
+    }
+  }
+
+  const diff = targetPct - displayPct
+  if (Math.abs(diff) < 0.08) {
+    displayPct = targetPct
+  } else {
+    // Fast ease — feels live, not stuck
+    const step = Math.max(0.55, Math.abs(diff) * 0.14)
+    displayPct += Math.sign(diff) * Math.min(step, Math.abs(diff))
+  }
+  paint(displayPct, targetLabel)
+  requestAnimationFrame(frame)
 }
+requestAnimationFrame(frame)
 
 function setBootProgress(pct: number, label?: string) {
   if (pct < 0) {
@@ -55,14 +66,17 @@ function setBootProgress(pct: number, label?: string) {
     }
     return
   }
-  targetPct = Math.max(targetPct, Math.min(100, pct))
+  const next = Math.max(0, Math.min(100, pct))
+  // Always allow forward motion; never lock at a plateau
+  if (next >= targetPct) {
+    targetPct = next
+    lastTargetAt = performance.now()
+  }
   if (label) targetLabel = label
-  if (!animating) tickProgress()
 }
 
 ;(window as unknown as { __maniBootProgress?: typeof setBootProgress }).__maniBootProgress = setBootProgress
 
-/** Preload intro video early so Start is not stuck waiting. */
 function preloadIntroVideo() {
   try {
     const base = import.meta.env.BASE_URL || '/'
@@ -73,29 +87,41 @@ function preloadIntroVideo() {
     v.src = `${base}assets/intro.mp4`
     v.load()
     ;(window as unknown as { __maniIntroPreload?: HTMLVideoElement }).__maniIntroPreload = v
-  } catch {
-    /* ignore */
-  }
+  } catch { /* ignore */ }
+}
+
+function preloadTvFootage() {
+  try {
+    const base = import.meta.env.BASE_URL || '/'
+    const v = document.createElement('video')
+    v.preload = 'auto'
+    v.muted = true
+    v.playsInline = true
+    v.src = `${base}assets/tv/television-footage.mp4`
+    v.load()
+    ;(window as unknown as { __maniTvPreload?: HTMLVideoElement }).__maniTvPreload = v
+  } catch { /* ignore */ }
 }
 
 async function bootstrap() {
   try {
-    setBootProgress(3, 'راه‌اندازی موتور…')
+    setBootProgress(4, 'راه‌اندازی موتور…')
     preloadIntroVideo()
+    preloadTvFootage()
     const game = new Game(canvas)
-    setBootProgress(10, 'آماده‌سازی صحنه…')
+    setBootProgress(11, 'آماده‌سازی صحنه…')
     await game.init((p, label) => setBootProgress(p, label))
+    finished = true
     setBootProgress(100, 'آماده')
-    // Wait until the bar visually reaches 100
     await new Promise<void>((resolve) => {
       const check = () => {
-        if (displayPct >= 99.5) resolve()
+        if (displayPct >= 99.6) resolve()
         else requestAnimationFrame(check)
       }
       check()
     })
     loading.classList.add('is-done')
-    setTimeout(() => loading.remove(), 750)
+    setTimeout(() => loading.remove(), 600)
     game.start()
   } catch (err) {
     console.error('Failed to start MANI:', err)
