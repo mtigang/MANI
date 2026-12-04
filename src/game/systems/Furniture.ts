@@ -280,6 +280,8 @@ export function createInteractiveWardrobe(scene: THREE.Scene, x: number, z: numb
   }
 
   g.userData.wardrobeDoors = doors
+  g.userData.dynamic = true
+  doors.forEach((d) => { d.userData.dynamic = true })
   g.userData.wardrobeOpen = false
   g.userData.wardrobeTarget = 0
   scene.add(g)
