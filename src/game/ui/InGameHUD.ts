@@ -4,7 +4,7 @@ export class InGameHUD {
   private crosshair: HTMLDivElement
   private bloom = 0
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, _onMenu?: () => void) {
     this.root = document.createElement('div')
     this.root.className = 'in-game-hud hidden'
     this.root.innerHTML = `
