@@ -117,18 +117,19 @@ export class SettingsManager {
     const q = this.settings.graphicsQuality
     const dpr = window.devicePixelRatio || 1
     const mobile = detectDevice() === 'mobile'
-    // GPU cost ~ (pixelRatio)^2. Cap hard so 2x/3x displays stay playable.
+    // Cap DPR so high-DPI screens stay above 80 FPS without visible quality loss
     const pixelRatioCaps = {
-      low: mobile ? 0.65 : 0.75,
-      medium: mobile ? 0.8 : 0.95,
-      high: mobile ? 0.95 : 1.0,
-      ultra: mobile ? 1.1 : 1.25
+      low: mobile ? 0.6 : 0.7,
+      medium: mobile ? 0.75 : 0.9,
+      high: mobile ? 0.9 : 1.0,
+      ultra: mobile ? 1.0 : 1.15
     } satisfies Record<GraphicsQuality, number>
 
     renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
-    // Shadows: desktop high/ultra only. BasicShadowMap (1) is far cheaper than PCFSoft (2).
+    // Shadows: desktop high/ultra only. BasicShadowMap is far cheaper than PCFSoft.
     renderer.shadowMap.enabled = !mobile && (q === 'high' || q === 'ultra')
-    renderer.shadowMap.type = 1 // BasicShadowMap always — soft shadows cost fill-rate
+    renderer.shadowMap.type = 1 // BasicShadowMap
+    // autoUpdate stays true until freezeStaticScene turns it off after world build
     renderer.shadowMap.autoUpdate = true
     renderer.setSize(window.innerWidth, window.innerHeight, false)
   }

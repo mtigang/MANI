@@ -132,8 +132,9 @@ export class AudioManager {
 
   private dialogueSrc: AudioBufferSourceNode | null = null
 
-  /** Play a pre-baked dialogue line (MP3 under assets/). Stops previous line. */
-  async playDialogue(relPath: string, volume = 1.0) {
+  /** Play a pre-baked dialogue line (MP3 under assets/). Stops previous line.
+   *  Resolves when the line fully finishes (or fails to load). */
+  async playDialogue(relPath: string, volume = 1.0): Promise<void> {
     this.ensure()
     if (this.ctx?.state === 'suspended') void this.ctx.resume()
     if (this.dialogueSrc) {
@@ -150,7 +151,12 @@ export class AudioManager {
     g.connect(this.sfxGain)
     src.start()
     this.dialogueSrc = src
-    src.onended = () => { if (this.dialogueSrc === src) this.dialogueSrc = null }
+    await new Promise<void>((resolve) => {
+      src.onended = () => {
+        if (this.dialogueSrc === src) this.dialogueSrc = null
+        resolve()
+      }
+    })
   }
 
   stopDialogue() {

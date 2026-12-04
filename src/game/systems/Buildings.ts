@@ -57,8 +57,10 @@ export async function addDetailedBuilding(
   const floorCount = THREE.MathUtils.clamp(Math.round(floors), 1, 5)
   const floorHeight = style === 'traditional' ? 2.85 : 2.72
   const height = floorCount * floorHeight + 0.32
-  const width = Math.max(4.2, w * (0.91 + random() * 0.08))
-  const depth = Math.max(4.2, d * (0.91 + random() * 0.08))
+  // Facades must abut neighbours — use full requested width (no random shrink)
+  // so street rows with spacing ≈ w have zero visible gaps between buildings.
+  const width = Math.max(4.2, w * 1.02)
+  const depth = Math.max(4.2, d * (0.96 + random() * 0.04))
   const group = new THREE.Group()
   group.name = `procedural_building_${style}_${seed}`
   group.position.set(x, 0, z)

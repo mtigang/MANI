@@ -311,14 +311,26 @@ export class PoliceLine {
     }
     root.userData.alive = false
     root.userData.hp = 0
-    // Death: collapse
-    root.rotation.x = Math.PI / 2
-    root.position.y = 0.15
+    root.userData.dying = true
+    root.userData.deathT = 0
+    // Death: fall on side — any blood already parented to this root stays glued
+    root.rotation.z = (Math.random() > 0.5 ? 1 : -1) * 1.15
+    root.rotation.x = 0.35
+    root.position.y = 0.12
+    root.updateMatrixWorld(true)
     root.traverse((c) => {
       const m = c as THREE.Mesh
       if (m.isMesh) {
-        const mat = m.material as THREE.MeshStandardMaterial
-        if (mat && mat.color) mat.color.multiplyScalar(0.45)
+        // Stuck blood uses MeshBasicMaterial — leave it alone so it stays on the body
+        if (m.userData.stuckBlood) {
+          m.matrixAutoUpdate = true
+          return
+        }
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
+        if (mat && mat.color && !(mat as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+          mat.color.offsetHSL(0, 0.05, -0.18)
+          mat.needsUpdate = true
+        }
       }
     })
     // Aggro remaining
@@ -384,39 +396,47 @@ export class PoliceLine {
         const dz = playerPos.z - o.position.z
         const dist = Math.sqrt(dx * dx + dz * dz) || 0.001
         nearest = Math.min(nearest, dist)
-        if (dist > 1.2) {
-          const speed = 2.2
+        if (dist > 0.4) {
+          const speed = 4.0
           let nx = o.position.x + (dx / dist) * speed * dt
           let nz = o.position.z + (dz / dist) * speed * dt
-          // Stay on street band — never enter house (z < 8) or past sidewalk
           nz = Math.max(8.5, Math.min(20.5, nz))
-          // Do not pass deep into positive-X past mid street toward living rooms
           nx = Math.min(nx, 4.0)
           nx = Math.max(nx, this.lineX - 2)
           o.position.x = nx
           o.position.z = nz
           o.rotation.y = Math.atan2(dx, dz)
         }
+        // Baton stays idle until intimate range — no far-away waving
+        const arm = o.userData.batonArm as THREE.Group | undefined
+        if (arm && dist > 0.55) {
+          arm.rotation.x = 0
+          arm.rotation.z = 0
+        } else if (arm && dist <= 0.55) {
+          arm.rotation.x = -0.35
+          arm.rotation.z = 0.1
+        }
       })
       this.attackTimer += dt
       if (this.attackTimer > 0.08 && this.attackTimer < 0.12) {
         onWarn('پلیس‌ها آتش گشودند!')
       }
-      // Shoot player when in range — cinematic fail with stronger feedback
-      if (nearest < 9.0 && this.attackTimer > 1.4) {
+      // Fail only when an officer is centimeters away (cinematic hand-off)
+      if (nearest < 0.45 && this.attackTimer > 0.7) {
         this.failed = true
-        onWarn('اصابت!')
+        onWarn('باتوم!')
         onClear()
         return true
       }
     }
 
+    // Throttle siren material updates (every other frame-ish via pulse reuse)
     this.sirenLights.forEach((light, i) => {
-      light.intensity = i % 2 === 0 ? pulse * 2.2 : (1 - pulse) * 2.2
+      light.intensity = i % 2 === 0 ? pulse * 1.6 : (1 - pulse) * 1.6
     })
     this.sirenMeshes.forEach((mesh, i) => {
       const mat = mesh.material as THREE.MeshStandardMaterial
-      mat.emissiveIntensity = i % 2 === 0 ? 0.5 + pulse : 0.5 + (1 - pulse)
+      mat.emissiveIntensity = i % 2 === 0 ? 0.45 + pulse * 0.55 : 0.45 + (1 - pulse) * 0.55
     })
 
     const dist = Math.abs(playerPos.x - this.lineX)
@@ -428,34 +448,67 @@ export class PoliceLine {
         audio.playPoliceWarn()
       }
       this.nearTime += dt
-      // Phase 1: close distance with batons ready
       if (this.nearTime > 0.35 && this.strikePhase === 'none') {
         this.strikePhase = 'closing'
         onWarn('نزدیک نشو! وایسا!')
       }
-      if (this.strikePhase === 'closing' || this.strikePhase === 'none') {
+      // Charge until almost nose-to-nose (~30cm). Baton does NOT move until then.
+      let nearest = 999
+      if (this.strikePhase === 'closing' || this.strikePhase === 'none' || this.strikePhase === 'swing') {
         this.officers.forEach((officer) => {
-          officer.position.x = Math.min(officer.position.x + dt * 1.15, this.lineX + 2.4)
+          if (!officer.userData.alive) return
+          const dx = playerPos.x - officer.position.x
+          const dz = playerPos.z - officer.position.z
+          const d = Math.sqrt(dx * dx + dz * dz) || 0.001
+          nearest = Math.min(nearest, d)
+          if (d > 0.28) {
+            const spd = this.strikePhase === 'closing' ? 4.8 : 3.2
+            officer.position.x += (dx / d) * spd * dt
+            officer.position.z += (dz / d) * spd * dt
+            officer.position.z = Math.max(8.5, Math.min(20.5, officer.position.z))
+            officer.rotation.y = Math.atan2(dx, dz)
+          }
           const arm = officer.userData.batonArm as THREE.Group | undefined
-          if (arm) arm.rotation.x = -0.4
+          if (arm) {
+            if (d > 0.5) {
+              // Far / mid: baton idle at side — no ridiculous waving from 2m
+              arm.rotation.x = 0
+              arm.rotation.z = 0
+            } else if (this.strikePhase !== 'swing') {
+              // Wind-up only in the last half-meter
+              arm.rotation.x = -0.4
+              arm.rotation.z = 0.12
+            }
+          }
         })
       }
-      if (this.nearTime > 1.6 && this.strikePhase === 'closing') {
+      // Swing only when officer is centimeters from the face (~35cm)
+      if (nearest < 0.38 && this.strikePhase === 'closing') {
         this.strikePhase = 'swing'
         this.strikeT = 0
         onWarn('باتوم!')
       }
       if (this.strikePhase === 'swing') {
         this.strikeT += dt
-        // Animate baton swing on nearest officers
         this.officers.forEach((officer) => {
+          if (!officer.userData.alive) return
+          const dx = playerPos.x - officer.position.x
+          const dz = playerPos.z - officer.position.z
+          const d = Math.sqrt(dx * dx + dz * dz) || 0.001
+          // Keep pressing in during the short wind-up — nose-to-nose
+          if (d > 0.22) {
+            officer.position.x += (dx / d) * 2.8 * dt
+            officer.position.z += (dz / d) * 2.8 * dt
+            officer.rotation.y = Math.atan2(dx, dz)
+          }
           const arm = officer.userData.batonArm as THREE.Group | undefined
           if (!arm) return
-          const swing = Math.sin(Math.min(1, this.strikeT * 4) * Math.PI) * 1.2
-          arm.rotation.x = -0.4 - swing
-          arm.rotation.z = swing * 0.5
+          const swing = Math.sin(Math.min(1, this.strikeT * 4.2) * Math.PI) * 1.55
+          arm.rotation.x = -0.35 - swing
+          arm.rotation.z = 0.1 + swing * 0.7
         })
-        if (this.strikeT > 0.55) {
+        // Hand off to cinematic as soon as baton peaks near the lens
+        if (this.strikeT > 0.22) {
           this.failed = true
           this.strikePhase = 'done'
           onClear()

@@ -483,10 +483,33 @@ export class WeaponSystem {
     n: THREE.Vector3,
     attach: THREE.Object3D | null
   ) {
-    const blot = new THREE.Mesh(WeaponSystem.bloodGeo, WeaponSystem.bloodMat.clone())
-    this.placeOnSurface(blot, point, n, attach)
-    if (attach) attach.add(blot)
-    else scene.add(blot)
+    // Prefer the officer root so blood stays glued when the body falls
+    let body: THREE.Object3D | null = attach
+    if (attach) {
+      let p: THREE.Object3D | null = attach
+      while (p) {
+        if (p.userData.isPoliceOfficer) { body = p; break }
+        p = p.parent
+      }
+    }
+    const count = body ? 5 : 2
+    for (let i = 0; i < count; i++) {
+      const blot = new THREE.Mesh(
+        WeaponSystem.bloodGeo,
+        WeaponSystem.bloodMat.clone()
+      )
+      const s = 0.7 + Math.random() * 1.1
+      blot.scale.setScalar(s)
+      const offset = n.clone().multiplyScalar(0.02 + i * 0.01)
+      offset.x += (Math.random() - 0.5) * 0.08
+      offset.y += (Math.random() - 0.5) * 0.1
+      offset.z += (Math.random() - 0.5) * 0.08
+      const pt = point.clone().add(offset)
+      this.placeOnSurface(blot, pt, n, body)
+      blot.userData.stuckBlood = true
+      if (body) body.add(blot)
+      else scene.add(blot)
+    }
   }
 
   private spawnGlassShatter(

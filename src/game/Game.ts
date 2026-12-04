@@ -15,6 +15,7 @@ import { VehicleManager } from './systems/VehicleManager'
 import { SAMAN_ENDING_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { WeaponSystem } from './systems/WeaponSystem'
+import { MolotovSystem } from './systems/MolotovSystem'
 import { settings } from './core/Settings'
 import { detectDevice } from './core/Device'
 import { audio, FootSurface } from './core/AudioManager'
@@ -96,6 +97,9 @@ export class Game {
   private tvHintEl: HTMLDivElement | null = null
   private wardrobeGroup: THREE.Group | null = null
   private weaponSys = new WeaponSystem()
+  private molotovSys = new MolotovSystem()
+  private chapter2Active = false
+  private stationBounds: THREE.Box3 | null = null
   private hasWeapon = true
   private vehicleManager = new VehicleManager()
   private playerShadow: THREE.Mesh | null = null
@@ -760,18 +764,18 @@ export class Game {
       this.addBox(i * 5, 0.04, 14, 2.2, 0.02, 0.28, markMat)
     }
 
-    // Near buildings – Kenney GLB
+    // Near buildings — tight spacing so facades touch (no street gaps)
     const nearJobs: Promise<void>[] = []
     for (let i = -3; i <= 3; i++) {
-      const x = i * 5.6
+      const x = i * 4.55
       const floors = 3 + (Math.abs(i) % 4)
-      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 21.8, 5.2, 5.8, floors, i + 3))
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 21.8, 4.7, 5.6, floors, i + 3))
     }
     for (let i = -3; i <= 3; i++) {
       if (i >= -1 && i <= 1) continue
-      const x = i * 5.8
+      const x = i * 4.55
       const floors = 2 + (Math.abs(i) % 3)
-      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 6.9, 5.4, 5.2, floors, i + 5))
+      nearJobs.push(addDetailedBuilding(this.scene, this.colliders, x, 6.9, 4.7, 5.0, floors, i + 5))
     }
     await Promise.all(nearJobs)
 
@@ -857,11 +861,11 @@ export class Game {
       build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = 4; i <= 9; i++) {
-          const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 5.2, 5.8, 3 + (i % 3), i))
+          const x = i * 4.55
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 4.7, 5.6, 3 + (i % 3), i))
           // Reserve the building slot nearest Saman for the police station.
           if (i !== 9) {
-            jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2 + (i % 2), i + 2))
+            jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.55, 6.9, 4.7, 5.0, 2 + (i % 2), i + 2))
           }
         }
         await Promise.all(jobs)
@@ -886,9 +890,9 @@ export class Game {
       build: async (group, chunkColliders) => {
         const jobs: Promise<void>[] = []
         for (let i = -6; i <= -4; i++) {
-          const x = i * 5.6
-          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 5.2, 5.8, 3, i + 10))
-          jobs.push(addDetailedBuilding(group, chunkColliders, i * 5.8, 6.9, 5.4, 5.2, 2, i + 12))
+          const x = i * 4.55
+          jobs.push(addDetailedBuilding(group, chunkColliders, x, 21.8, 4.7, 5.6, 3, i + 10))
+          jobs.push(addDetailedBuilding(group, chunkColliders, i * 4.55, 6.9, 4.7, 5.0, 2, i + 12))
         }
         await Promise.all(jobs)
       }
@@ -942,6 +946,7 @@ export class Game {
       station.updateMatrixWorld(true)
 
       stationBounds = new THREE.Box3().setFromObject(station)
+      this.stationBounds = stationBounds.clone()
       chunkColliders.push({
         minX: stationBounds.min.x + 0.15, maxX: stationBounds.max.x - 0.15,
         minZ: stationBounds.min.z + 0.15, maxZ: stationBounds.max.z - 0.15
@@ -1156,7 +1161,7 @@ export class Game {
     this.storyUI.showSubtitle('نزدیک نشو…', 1400)
   }
 
-  /** Full baton takedown: officer closes in → swing → camera hits the ground */
+  /** Intimate baton kill-cam: officer centimeters away → baton into the camera eye → Mani falls */
   private updateFailCinematic(dt: number) {
     const fc = this.failCinematic
     if (!fc) return
@@ -1164,75 +1169,81 @@ export class Game {
     const t = fc.t
     const officer = fc.officer
 
-    // Phase 0 (0–1.1s): officer walks into camera, player looks at him
-    if (t < 1.15) {
+    // Phase 0 (0–0.55s): yank nearest officer to ~20cm in front of the lens
+    if (t < 0.55) {
       if (officer) {
-        const target = this.player.position.clone()
-        target.y = 0
-        // Step officer toward player chest height view
-        const dir = target.clone().sub(officer.position)
-        dir.y = 0
-        const dist = dir.length() || 0.001
-        if (dist > 1.05) {
-          dir.multiplyScalar((1 / dist) * 2.4 * dt)
-          officer.position.add(dir)
-        }
-        officer.lookAt(this.player.position.x, 1.4, this.player.position.z)
+        const forward = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw))
+        const goal = this.player.position.clone().addScaledVector(forward, 0.20)
+        goal.y = 0
+        officer.position.lerp(goal, Math.min(1, dt * 12))
+        officer.position.y = 0
+        officer.lookAt(this.player.position.x, 1.58, this.player.position.z)
         const arm = officer.userData.batonArm as THREE.Group | undefined
-        if (arm) arm.rotation.x = -0.55
-        // Face officer
+        if (arm) {
+          // Wind-up: baton raised beside the face, not waving from distance
+          arm.rotation.x = -0.2
+          arm.rotation.z = 0.3
+        }
         const dx = officer.position.x - this.player.position.x
         const dz = officer.position.z - this.player.position.z
-        const wantYaw = Math.atan2(-dx, -dz)
-        this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, wantYaw, Math.min(1, dt * 4))
-        this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, -0.08, Math.min(1, dt * 3))
+        this.player.yaw = THREE.MathUtils.lerp(this.player.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 12))
+        this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, 0.1, Math.min(1, dt * 8))
       }
       this.player.applyToCamera(this.camera)
-      if (t > 0.9 && fc.phase < 1) {
+      if (t > 0.3 && fc.phase < 1) {
         fc.phase = 1
-        this.storyUI.showSubtitle('باتوم!', 900)
+        this.storyUI.showSubtitle('باتوم!', 700)
       }
     }
-    // Phase 1 (1.15–1.7s): baton swing + impact flash
-    else if (t < 1.7) {
+    // Phase 1 (0.55–1.2s): baton smashes into the eye / camera center
+    else if (t < 1.2) {
       if (officer) {
         const arm = officer.userData.batonArm as THREE.Group | undefined
-        const u = (t - 1.15) / 0.55
+        const u = Math.min(1, (t - 0.55) / 0.25)
         if (arm) {
-          const swing = Math.sin(Math.min(1, u) * Math.PI) * 1.35
-          arm.rotation.x = -0.5 - swing
-          arm.rotation.z = swing * 0.55
+          // Direct overhand into the lens (eye height)
+          arm.rotation.x = -0.2 - u * 2.2
+          arm.rotation.z = 0.3 + u * 1.15
+          arm.rotation.y = u * 0.4
+        }
+        const forward = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw))
+        const goal = this.player.position.clone().addScaledVector(forward, 0.14)
+        goal.y = 0
+        officer.position.lerp(goal, Math.min(1, dt * 7))
+        officer.lookAt(this.player.position.x, 1.62, this.player.position.z)
+      }
+      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, 0.25, Math.min(1, dt * 5))
+      this.player.applyToCamera(this.camera)
+      if (t > 0.82 && fc.phase < 2) {
+        fc.phase = 2
+        this.camShake = 4.2
+        const flash = document.createElement('div')
+        flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,rgba(90,12,12,.97) 0%,rgba(4,4,6,.98) 60%);opacity:1;z-index:285;pointer-events:none;transition:opacity .35s'
+        this.uiRoot.appendChild(flash)
+        setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 400) }, 80)
+        this.storyUI.showSubtitle('ضربه به چشم  ·  مانی به زمین افتاد', 2600)
+      }
+      if (t > 0.82) {
+        const fall = Math.min(1, (t - 0.82) / 0.3)
+        this.player.pitch = THREE.MathUtils.lerp(0.25, 1.35, fall)
+        this.player.position.y = THREE.MathUtils.lerp(this.player.height, 0.26, fall)
+        this.player.applyToCamera(this.camera)
+        this.camera.rotation.z = fall * 0.78
+        if (this.camShake > 0) {
+          this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.16
+          this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.12
+          this.camShake = Math.max(0, this.camShake - dt * 4.5)
         }
       }
-      if (t > 1.35 && fc.phase < 2) {
-        fc.phase = 2
-        this.camShake = 2.2
-        // Hit flash
-        const flash = document.createElement('div')
-        flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 45%,rgba(40,40,48,.95) 0%,rgba(5,5,8,.92) 70%);opacity:0.9;z-index:285;pointer-events:none;transition:opacity .35s'
-        this.uiRoot.appendChild(flash)
-        setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 400) }, 120)
-        this.storyUI.showSubtitle('ضربه باتوم  ·  به زمین افتادی', 2200)
-      }
-      // Camera starts dropping
-      const fall = Math.min(1, (t - 1.35) / 0.35)
-      this.player.pitch = THREE.MathUtils.lerp(this.player.pitch, 1.15, fall)
-      this.player.position.y = THREE.MathUtils.lerp(this.player.position.y, 0.35, fall * 0.6)
-      this.player.applyToCamera(this.camera)
-      if (this.camShake > 0) {
-        this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.12
-        this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.08
-        this.camShake = Math.max(0, this.camShake - dt * 3)
-      }
     }
-    // Phase 2 (1.7–2.6s): lying on ground, world tilts
-    else if (t < 2.6) {
-      this.player.pitch = 1.2
-      this.player.position.y = 0.28
+    // Phase 2 (1.2–2.1s): on the ground
+    else if (t < 2.1) {
+      this.player.pitch = 1.35
+      this.player.position.y = 0.24
       this.player.applyToCamera(this.camera)
-      this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, 0.55, Math.min(1, dt * 2))
+      this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, 0.82, Math.min(1, dt * 2))
     }
-    // Phase 3: fade + respawn at home
+    // Phase 3: fade + respawn
     else if (fc.phase < 3) {
       fc.phase = 3
       const overlay = document.createElement('div')
@@ -1365,30 +1376,41 @@ export class Game {
       this.player.applyToCamera(this.camera)
     }
 
-    // Dialogue beats + matching voice (Saman / Mani)
-    if (t >= 1.2 && this.ending.phase < 1) {
+    // Dialogue driven by VO completion — never advance until current line ends.
+    // Phase 1 starts after facing Saman; each next phase waits for playDialogue resolve.
+    if (t >= 1.0 && this.ending.phase === 0) {
       this.ending.phase = 1
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 3400)
-      void audio.playDialogue('sfx/dialogue/saman_line1.mp3', 1.0)
-    }
-    if (t >= 4.8 && this.ending.phase < 2) {
-      this.ending.phase = 2
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 3800)
-      void audio.playDialogue('sfx/dialogue/saman_line2.mp3', 1.0)
-    }
-    if (t >= 9.0 && this.ending.phase < 3) {
-      this.ending.phase = 3
-      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 3200)
-      void audio.playDialogue('sfx/dialogue/mani_line1.mp3', 1.0)
+      // subtitle held longer than VO so text never vanishes mid-speech
+      this.storyUI.showSubtitle(SAMAN_ENDING_LINES[0], 6200)
+      void audio.playDialogue('sfx/dialogue/saman_line1.mp3', 1.0).then(() => {
+        if (!this.ending || this.ending.phase !== 1) return
+        this.ending.phase = 2
+        this.ending.t = Math.max(this.ending.t, 1.0) // keep clock stable
+        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[1], 6600)
+        return audio.playDialogue('sfx/dialogue/saman_line2.mp3', 1.0)
+      }).then(() => {
+        if (!this.ending || this.ending.phase !== 2) return
+        this.ending.phase = 3
+        this.storyUI.showSubtitle(SAMAN_ENDING_LINES[2], 4800)
+        return audio.playDialogue('sfx/dialogue/mani_line1.mp3', 1.0)
+      }).then(() => {
+        if (!this.ending || this.ending.phase !== 3) return
+        // short pad after last VO, then fade
+        this.ending.phase = 4
+        this.ending.t = 0 // reuse as post-dialogue timer
+      }).catch(() => { /* ignore abort */ })
     }
 
-    // Fade after conversation
-    if (t >= 12.4 && this.ending.phase < 4) {
-      this.ending.phase = 4
-      this.endingFadeEl?.classList.add('active')
+    // After sequential VO chain finished (phase 4), fade + chapter end
+    if (this.ending.phase === 4) {
+      // t was reset when phase became 4; wait ~0.9s pad then fade
+      if (t >= 0.9 && this.ending.phase === 4) {
+        this.ending.phase = 5
+        this.endingFadeEl?.classList.add('active')
+      }
     }
-    if (t >= 14.0 && this.ending.phase < 5) {
-      this.ending.phase = 5
+    if (this.ending.phase === 5 && t >= 2.6) {
+      this.ending.phase = 6
       story.endChapter()
       saveSystem.save({
         checkpoint: 'chapter1_end',
@@ -1399,9 +1421,30 @@ export class Game {
         objective: story.objective,
         flags: { ...story.flags }
       })
-      this.storyUI.showChapterEnd()
       this.ending = null
+      // Black screen → chapter card → Chapter 2 molotov
+      this.storyUI.showChapterEnd()
+      setTimeout(() => this.beginChapter2(), 2400)
     }
+  }
+
+  /** Chapter 2 — Saman hands Mani a molotov to throw at the precinct. */
+  private beginChapter2() {
+    this.chapter2Active = true
+    this.chapterLocked = false
+    this.endingFadeEl?.classList.remove('active')
+    // Hide end card if still open
+    const endEl = document.getElementById('chapter-end')
+    if (endEl) endEl.classList.add('hidden')
+    this.input.setEnabled(true)
+    this.hud.show()
+    this.molotovSys.giveToPlayer(this.camera)
+    this.weaponSys.holster()
+    this.fpBody?.setArmed(false)
+    this.storyUI.showSubtitle('سامان: اینو بگیر… بزن به کلانتری.', 4500)
+    setTimeout(() => {
+      this.storyUI.showSubtitle('کلیک چپ: پرتاب کوکتل مولوتف به سمت کلانتری', 4000)
+    }, 4200)
   }
 
   /** DEV-only path check from house exit toward Saman */
@@ -1512,6 +1555,11 @@ export class Game {
       o.matrixAutoUpdate = false
       o.updateMatrix()
     })
+    // Static world: stop per-frame shadow map rebuilds (huge FPS win, no visual change)
+    if (this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.autoUpdate = false
+      this.renderer.shadowMap.needsUpdate = true
+    }
   }
 
   private rebuildRaycastMeshes() {
@@ -1697,7 +1745,9 @@ export class Game {
         })
       }
       this.saman?.update(this.player.position, dt)
-      updateAllCrowd(dt, t, this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
+      if (this.player.position.z > 8 || this.player.position.x > 5) {
+        updateAllCrowd(dt, t, this.player.position.x, this.player.position.z, this.crowdPlaza.cx, this.crowdPlaza.cz)
+      }
       // Active crowd colliders only
       this.crowdColliderScratch.length = 0
       appendActiveCrowdColliders(this.crowdColliderScratch)
@@ -1746,11 +1796,21 @@ export class Game {
         this.player.toggleCrouch()
       }
 
-      this.fpBody.setArmed(this.weaponSys.isEquipped)
+      this.fpBody.setArmed(this.weaponSys.isEquipped || this.molotovSys.isEquipped)
       this.weaponSys.ensureViewModel(this.camera)
       this.weaponSys.update(dt)
+      // Chapter 2 molotov flight / fire
+      const molotovHit = this.molotovSys.update(dt, this.scene, this.stationBounds)
+      if (molotovHit === 'hit') {
+        this.storyUI.showSubtitle('کلانتری آتش گرفت…', 3500)
+        this.camShake = 1.8
+      }
       // Free fire when armed + pointer locked (or mobile)
-      if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
+      if (this.chapter2Active && this.molotovSys.hasMolotov && (this.input.isPointerLocked() || this.device === 'mobile')) {
+        if (this.input.consumeFire()) {
+          this.molotovSys.tryThrow(this.camera, this.scene, null)
+        }
+      } else if (this.weaponSys.isEquipped && (this.input.isPointerLocked() || this.device === 'mobile')) {
         if (this.input.consumeFire()) {
           const targets = this.policeLine?.getHitTargets() ?? []
           if (this.raycastMeshesDirty) this.rebuildRaycastMeshes()
