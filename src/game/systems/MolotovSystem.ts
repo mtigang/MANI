@@ -15,7 +15,6 @@ export class MolotovSystem {
   private fireFx: THREE.Group | null = null
   private fireT = 0
   private cooldown = 0
-  private _camera: THREE.PerspectiveCamera | null = null
 
   get hasMolotov() { return this.owned }
   get isEquipped() { return this.equipped }
@@ -60,7 +59,6 @@ export class MolotovSystem {
   giveToPlayer(camera: THREE.PerspectiveCamera) {
     this.owned = true
     this.equipped = true
-    this._camera = camera
     this.ensureView(camera)
   }
 
