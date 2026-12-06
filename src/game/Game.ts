@@ -16,6 +16,7 @@ import { SAMAN_ENDING_LINES } from './core/StoryText'
 import { FirstPersonBody } from './systems/FirstPersonBody'
 import { WeaponSystem } from './systems/WeaponSystem'
 import { MolotovSystem } from './systems/MolotovSystem'
+import { PostFX, makeAsphaltTexture, makeSidewalkTexture, createNightSky } from './systems/PostFX'
 import { settings } from './core/Settings'
 import { detectDevice } from './core/Device'
 import { audio, FootSurface } from './core/AudioManager'
@@ -107,6 +108,7 @@ export class Game {
   private wardrobeGroup: THREE.Group | null = null
   private weaponSys = new WeaponSystem()
   private molotovSys = new MolotovSystem()
+  private postFX: PostFX | null = null
   private chapter2Active = false
   private stationBounds: THREE.Box3 | null = null
   private vehicleManager = new VehicleManager()
@@ -123,25 +125,24 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: settings.get().graphicsQuality === 'ultra',
+      // MSAA off — FXAA via PostFX is cheaper especially on high-DPI / mobile
+      antialias: false,
       powerPreference: 'high-performance',
       stencil: false,
       depth: true,
       alpha: false,
-      // Logarithmic depth is expensive; not needed at our scale
       logarithmicDepthBuffer: false
     })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.2
-    // Skip sorting static opaque scenes less often — Three still sorts transparent
+    this.renderer.toneMappingExposure = 1.15
     this.renderer.sortObjects = true
     this.renderer.info.autoReset = true
-    // Pixel ratio + shadows applied via settings.applyToRenderer below
 
     this.scene = new THREE.Scene()
-    this.scene.background = new THREE.Color(0x1a1a30)
-    this.scene.fog = new THREE.FogExp2(0x1a1a30, 0.014)
+    // Linear fog starts past the house so the room stays clean (no indoor haze)
+    this.scene.background = new THREE.Color(0x0c0c18)
+    this.scene.fog = new THREE.Fog(0x12182a, 22, 68)
 
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 70)
     // Viewmodels (arms, pistol) are children of the camera and only render if the camera is in the scene.
@@ -154,7 +155,9 @@ export class Game {
     settings.onChange(s => {
       settings.applyToRenderer(this.renderer)
       this.player.setSensitivity(s.mouseSensitivity)
-      this.renderer.toneMappingExposure = s.graphicsQuality === 'low' ? 1.1 : 1.25
+      this.renderer.toneMappingExposure = s.graphicsQuality === 'low' ? 1.05 : 1.18
+      this.postFX?.rebuild(s.graphicsQuality)
+      this.postFX?.resize()
     })
     this.player.setSensitivity(settings.get().mouseSensitivity)
 
@@ -520,8 +523,10 @@ export class Game {
       dir.shadow.camera.right = 18
       dir.shadow.camera.top = 18
       dir.shadow.camera.bottom = -18
-      dir.shadow.bias = -0.0004
-      dir.shadow.radius = 1
+      dir.shadow.bias = -0.00035
+      dir.shadow.radius = 3
+      // blurSamples only used with PCFSoftShadowMap
+      ;(dir.shadow as THREE.LightShadow & { blurSamples?: number }).blurSamples = 8
     }
     this.scene.add(dir)
 
@@ -529,7 +534,7 @@ export class Game {
     this.scene.add(hemi)
 
     // Soft fill so furniture/walls never read pure black
-    const fill = new THREE.PointLight(0xfff0dd, 2.2, 28, 1.0)
+    const fill = new THREE.PointLight(0xfff0dd, 1.4, 22, 1.1)
     fill.position.set(0, 2.8, 0)
     this.scene.add(fill)
 
@@ -538,6 +543,7 @@ export class Game {
     this.setLoadingText('ساخت دیوار و کف…', 22)
     await this.createRoom()
     this.setLoadingText('آسمان و مرز دنیا…', 48)
+    this.scene.add(createNightSky())
     this.createStars()
     this.createWorldBounds()
     this.setupWorldStreaming()
@@ -551,6 +557,9 @@ export class Game {
     this.raycastMeshesDirty = true
     this.rebuildRaycastMeshes()
     this.freezeStaticScene()
+    // Post stack after world is ready (bloom + FXAA)
+    this.postFX = new PostFX(this.renderer, this.scene, this.camera)
+    this.postFX.rebuild(settings.get().graphicsQuality)
     this.setLoadingText('محیط بیرونی آماده', 90)
     // Preload fire truck so spawn is instant when player hits the street
     void this.vehicleManager.preload()
@@ -605,7 +614,7 @@ export class Game {
 
     const wallMap = loadTex('wall_plaster.jpg', 2)
     const wallMat = new THREE.MeshStandardMaterial({
-      map: wallMap, color: 0xf2ebe0, roughness: 0.82, metalness: 0.0
+      map: wallMap, color: 0xd8cfc4, roughness: 0.88, metalness: 0.0
     })
     const wallH = 4.2
     const wallT = 0.22
@@ -689,12 +698,12 @@ export class Game {
     )
     bulb.position.set(0, 3.85, 0)
     this.scene.add(bulb)
-    const mainLight = new THREE.PointLight(0xfff4e4, 7.2, 28, 0.85)
+    const mainLight = new THREE.PointLight(0xfff4e4, 3.5, 22, 1.0)
     mainLight.position.set(0, 3.5, 0)
     mainLight.castShadow = false
     this.scene.add(mainLight)
     // One secondary fill instead of three corner PointLights (each PointLight is a full extra pass)
-    const corner = new THREE.PointLight(0xffe8c8, 1.8, 14, 1.15)
+    const corner = new THREE.PointLight(0xffe8c8, 1.1, 12, 1.2)
     corner.position.set(-2.8, 2.6, -2.4)
     this.scene.add(corner)
   }
@@ -803,16 +812,22 @@ export class Game {
     ground.receiveShadow = true
     this.scene.add(ground)
 
-    // Wide asphalt street running left–right (X axis)
-    const streetMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2e, roughness: 0.92 })
+    // Wide asphalt street — procedural grain texture (no external asset)
+    const asphaltMap = makeAsphaltTexture(256)
+    const streetMat = new THREE.MeshStandardMaterial({
+      map: asphaltMap, color: 0x9a9a9e, roughness: 0.94, metalness: 0.02
+    })
     const street = new THREE.Mesh(new THREE.PlaneGeometry(110, 14), streetMat)
     street.rotation.x = -Math.PI / 2
     street.position.set(10, 0.01, 14)
     street.receiveShadow = true
     this.scene.add(street)
 
-    // Sidewalks both sides full length
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0x6a6660, roughness: 0.85 })
+    // Sidewalks with concrete tile texture
+    const sideMap = makeSidewalkTexture(256)
+    const sideMat = new THREE.MeshStandardMaterial({
+      map: sideMap, color: 0xb0aaa0, roughness: 0.88, metalness: 0.0
+    })
     this.addBox(5, 0.07, 8.5, 90, 0.12, 3.2, sideMat)   // near house
     this.addBox(5, 0.07, 20.2, 90, 0.12, 3.0, sideMat)  // far side
 
@@ -1978,7 +1993,8 @@ export class Game {
       this.camera.lookAt(0, 1.25, 0)
     }
 
-    this.renderer.render(this.scene, this.camera)
+    if (this.postFX) this.postFX.render()
+    else this.renderer.render(this.scene, this.camera)
   }
 
   private onResize = () => {
@@ -1987,6 +2003,7 @@ export class Game {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     settings.applyToRenderer(this.renderer)
+    this.postFX?.resize()
     this.orientation.update()
   }
 

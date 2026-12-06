@@ -126,10 +126,10 @@ export class SettingsManager {
     } satisfies Record<GraphicsQuality, number>
 
     renderer.setPixelRatio(Math.min(dpr, pixelRatioCaps[q]))
-    // Shadows: desktop high/ultra only. BasicShadowMap is far cheaper than PCFSoft.
-    renderer.shadowMap.enabled = !mobile && (q === 'high' || q === 'ultra')
-    renderer.shadowMap.type = 1 // BasicShadowMap
-    // autoUpdate stays true until freezeStaticScene turns it off after world build
+    // Shadows: desktop medium+ . Soft PCF on high/ultra; Basic on medium for FPS.
+    renderer.shadowMap.enabled = !mobile && (q === 'medium' || q === 'high' || q === 'ultra')
+    // THREE.BasicShadowMap = 0, PCFShadowMap = 1, PCFSoftShadowMap = 2
+    renderer.shadowMap.type = (q === 'high' || q === 'ultra') ? 2 : 1
     renderer.shadowMap.autoUpdate = true
     renderer.setSize(window.innerWidth, window.innerHeight, false)
   }
