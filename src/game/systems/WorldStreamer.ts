@@ -16,10 +16,12 @@ type ChunkEntry = {
   def: ChunkDef
   group: THREE.Group | null
   colliders: AABB[]
+  colliderIds: number[]
   state: 'empty' | 'loading' | 'ready'
 }
 
 export class WorldStreamer {
+  private static colliderIdCounter = 1
   private chunks = new Map<ChunkId, ChunkEntry>()
   private loadMargin = 18
   private unloadMargin = 32
@@ -27,7 +29,7 @@ export class WorldStreamer {
   constructor(private scene: THREE.Scene, private worldColliders: AABB[]) {}
 
   register(def: ChunkDef) {
-    this.chunks.set(def.id, { def, group: null, colliders: [], state: 'empty' })
+    this.chunks.set(def.id, { def, group: null, colliders: [], colliderIds: [], state: 'empty' })
   }
 
   /** @returns true if any chunk loaded or unloaded (scene graph changed). */
@@ -66,9 +68,16 @@ export class WorldStreamer {
         o.updateMatrix()
       })
       this.scene.add(group)
-      this.worldColliders.push(...colliders)
+      const ids: number[] = []
+      for (const c of colliders) {
+        const id = WorldStreamer.colliderIdCounter++
+        ;(c as AABB & { _id?: number })._id = id
+        ids.push(id)
+        this.worldColliders.push(c)
+      }
       entry.group = group
       entry.colliders = colliders
+      entry.colliderIds = ids
       entry.state = 'ready'
     } catch (e) {
       console.warn('Chunk load failed', entry.def.id, e)
@@ -84,12 +93,14 @@ export class WorldStreamer {
       if (entry.def.id === 'crowd_east') clearCrowdMembers()
       this.scene.remove(entry.group)
       this.disposeObject(entry.group)
-      const owned = new Set(entry.colliders)
+      const owned = new Set(entry.colliderIds)
       for (let i = this.worldColliders.length - 1; i >= 0; i--) {
-        if (owned.has(this.worldColliders[i])) this.worldColliders.splice(i, 1)
+        const id = (this.worldColliders[i] as AABB & { _id?: number })._id
+        if (id != null && owned.has(id)) this.worldColliders.splice(i, 1)
       }
       entry.group = null
       entry.colliders = []
+      entry.colliderIds = []
     }
     entry.state = 'empty'
   }
@@ -102,6 +113,10 @@ export class WorldStreamer {
       const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
       materials.forEach((material) => material?.dispose())
     })
+  }
+
+  getGroup(id: ChunkId): THREE.Group | null {
+    return this.chunks.get(id)?.group ?? null
   }
 
   destroy() {

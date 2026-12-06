@@ -657,6 +657,19 @@ export class WeaponSystem {
     this.fxList.push({ mesh: casing, vel, age: 0, life: 1.4, kind: 'casing' })
   }
 
+  cancelAllFX() {
+    for (const fx of this.fxList) {
+      fx.mesh.parent?.remove(fx.mesh)
+      const mesh = fx.mesh as THREE.Mesh
+      if (mesh.isMesh && fx.kind !== 'casing') {
+        mesh.geometry?.dispose()
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+        mats.forEach((m) => m?.dispose())
+      }
+    }
+    this.fxList.length = 0
+  }
+
   spawnTracer(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3) {
     const dir = new THREE.Vector3().subVectors(to, from)
     const len = dir.length()

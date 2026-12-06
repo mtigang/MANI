@@ -186,6 +186,23 @@ export class PoliceLine {
         o.add(boot)
       }
       o.userData.isPoliceOfficer = true
+      // Snapshot base colors at creation so resetLine never drifts
+      o.traverse((c) => {
+        const m = c as THREE.Mesh
+        if (!m.isMesh || !m.material) return
+        // Clone shared materials so death tint is per-officer
+        if (Array.isArray(m.material)) {
+          m.material = m.material.map((mat) => {
+            const cl = mat.clone()
+            if ((cl as THREE.MeshStandardMaterial).color) m.userData.baseColor = (cl as THREE.MeshStandardMaterial).color.getHex()
+            return cl
+          })
+        } else {
+          const cl = m.material.clone()
+          m.material = cl
+          if ((cl as THREE.MeshStandardMaterial).color) m.userData.baseColor = (cl as THREE.MeshStandardMaterial).color.getHex()
+        }
+      })
       o.userData.hp = 100
       o.userData.alive = true
       o.userData.dynamic = true
@@ -511,7 +528,8 @@ export class PoliceLine {
     const dist = Math.abs(playerPos.x - this.lineX)
     const inZ = playerPos.z > 7 && playerPos.z < 21
     // When combat swarm is active, skip the pre-combat strike path (conflicting steering)
-    if (!this.aggressive && inZ && dist < 5.5) {
+    if (this.aggressive) return false
+    if (inZ && dist < 5.5) {
       if (!this.warned) {
         this.warned = true
         onWarn('ایست! نزدیک نشو — مسیر بسته است!')

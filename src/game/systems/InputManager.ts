@@ -169,6 +169,7 @@ export class InputManager {
     }, { passive: true })
 
     window.addEventListener('blur', () => {
+      this.state.fire = false
       this.keys.clear()
       this.state.interact = false
       this.state.inventory = false
