@@ -4,6 +4,7 @@ import { audio } from '../core/AudioManager'
 /** Procedural molotov + throw + station fire (no external GLB dependency). */
 export class MolotovSystem {
   private owned = false
+  private elapsed = 0
   private equipped = false
   private viewModel: THREE.Group | null = null
   private worldProp: THREE.Group | null = null
@@ -154,14 +155,15 @@ export class MolotovSystem {
   }
 
   update(dt: number, scene: THREE.Scene, stationBox: THREE.Box3 | null): 'hit' | 'miss' | null {
+    this.elapsed += dt
     if (this.cooldown > 0) this.cooldown -= dt
     // Animate view-model flame layers
     if (this.viewModel) {
       this.viewModel.children.forEach((c) => {
         if (c.userData.flameLayer !== undefined) {
           const i = c.userData.flameLayer as number
-          const wobble = 0.85 + Math.sin(performance.now() * 0.018 + i) * 0.2
-          c.scale.set(wobble, 0.9 + Math.sin(performance.now() * 0.025 + i * 1.3) * 0.2, wobble)
+          const wobble = 0.85 + Math.sin(this.elapsed * 18 + i) * 0.2
+          c.scale.set(wobble, 0.9 + Math.sin(this.elapsed * 25 + i * 1.3) * 0.2, wobble)
         }
       })
     }
@@ -224,6 +226,19 @@ export class MolotovSystem {
       }
     }
     return null
+  }
+
+  private disposeFire(scene: THREE.Scene) {
+    if (!this.fireFx) return
+    scene.remove(this.fireFx)
+    this.fireFx.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      m.geometry?.dispose()
+      const mats = Array.isArray(m.material) ? m.material : [m.material]
+      mats.forEach((mat) => mat?.dispose())
+    })
+    this.fireFx = null
   }
 
   private spawnFire(scene: THREE.Scene, pos: THREE.Vector3) {

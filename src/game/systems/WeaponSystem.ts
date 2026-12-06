@@ -191,6 +191,14 @@ export class WeaponSystem {
   private flashSprite: THREE.Sprite | null = null
   private hasWeapon = false
   private equipped = false
+  /** Short-lived VFX driven by update(dt) — never orphaned rAF loops. */
+  private fxList: Array<{
+    mesh: THREE.Object3D
+    vel: THREE.Vector3
+    age: number
+    life: number
+    kind: 'shard' | 'casing' | 'tracer'
+  }> = []
   private cooldown = 0
   private recoilPos = 0
   private recoilVel = 0
@@ -301,6 +309,42 @@ export class WeaponSystem {
   }
 
   update(dt: number) {
+    // Ephemeral VFX (shards / casings / tracers) — frame-rate independent
+    for (let i = this.fxList.length - 1; i >= 0; i--) {
+      const fx = this.fxList[i]
+      fx.age += dt
+      if (fx.kind === 'shard' || fx.kind === 'casing') {
+        fx.vel.y -= (fx.kind === 'casing' ? 11 : 12) * dt
+        fx.mesh.position.addScaledVector(fx.vel, dt)
+        if (fx.kind === 'casing') {
+          fx.mesh.rotation.x += dt * 8
+          fx.mesh.rotation.z += dt * 5
+          if (fx.mesh.position.y < 0.03) {
+            fx.mesh.position.y = 0.03
+            fx.vel.set(0, 0, 0)
+          }
+        } else {
+          const mat = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial
+          if (mat) mat.opacity = 0.7 * Math.max(0, 1 - fx.age / fx.life)
+        }
+      } else if (fx.kind === 'tracer') {
+        const mat = (fx.mesh as THREE.Mesh).material as THREE.MeshBasicMaterial
+        if (mat) mat.opacity = 0.85 * Math.max(0, 1 - fx.age / fx.life)
+      }
+      if (fx.age >= fx.life) {
+        fx.mesh.parent?.remove(fx.mesh)
+        const mesh = fx.mesh as THREE.Mesh
+        if (mesh.isMesh) {
+          if (fx.kind !== 'casing') mesh.geometry?.dispose()
+          if (fx.kind !== 'casing' && mesh.material) {
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+            mats.forEach((m) => m.dispose())
+          }
+        }
+        this.fxList.splice(i, 1)
+      }
+    }
+
     this.updateBlood(dt)
     if (this.cooldown > 0) this.cooldown -= dt
 
@@ -392,14 +436,22 @@ export class WeaponSystem {
     this.raycaster.far = 70
     const all = [...targets, ...blockers]
     const hits = this.raycaster.intersectObjects(all, true)
-    if (!hits.length) {
+    // Skip corpses so dead officers do not block / absorb shots
+    let h = hits.find((hit) => {
+      let p: THREE.Object3D | null = hit.object
+      while (p) {
+        if (p.userData.isPoliceOfficer && !p.userData.alive) return false
+        p = p.parent
+      }
+      return true
+    })
+    if (!h) {
       this.lastNormal = null
       const origin = camera.getWorldPosition(new THREE.Vector3())
       const dir = new THREE.Vector3()
       camera.getWorldDirection(dir)
       return { point: origin.clone().add(dir.multiplyScalar(40)), object: null, distance: 40, kind: 'miss' }
     }
-    const h = hits[0]
     if (h.face) {
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld)
       if (n.dot(this.raycaster.ray.direction) > 0) n.negate()
@@ -562,7 +614,7 @@ export class WeaponSystem {
         p = p.parent
       }
     }
-    // 4 shards max, shared material style, no lights
+    // 4 shards max — driven by update(dt), no orphaned rAF
     for (let i = 0; i < 4; i++) {
       const shard = new THREE.Mesh(
         new THREE.PlaneGeometry(0.05, 0.04),
@@ -571,26 +623,18 @@ export class WeaponSystem {
         })
       )
       shard.position.copy(point).addScaledVector(n, 0.04)
-      const vx = (Math.random() - 0.5) * 2 + n.x
-      const vy = 0.5 + Math.random() * 1.5
-      const vz = (Math.random() - 0.5) * 2 + n.z
       scene.add(shard)
-      const t0 = performance.now()
-      const tick = () => {
-        const u = (performance.now() - t0) / 500
-        if (u >= 1) {
-          scene.remove(shard)
-          shard.geometry.dispose()
-          ;(shard.material as THREE.Material).dispose()
-          return
-        }
-        shard.position.x += vx * 0.016
-        shard.position.y += (vy - u * 6) * 0.016
-        shard.position.z += vz * 0.016
-        ;(shard.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - u)
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
+      this.fxList.push({
+        mesh: shard,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * 2 + n.x,
+          0.5 + Math.random() * 1.5,
+          (Math.random() - 0.5) * 2 + n.z
+        ),
+        age: 0,
+        life: 0.5,
+        kind: 'shard'
+      })
     }
   }
 
@@ -609,67 +653,30 @@ export class WeaponSystem {
     const back = new THREE.Vector3(0, 0, 1).applyQuaternion(this.camera.quaternion)
     const vel = right.multiplyScalar(1.7 + Math.random() * 0.5)
       .addScaledVector(up, 1.2)
-      .addScaledVector(back, 0.2)
-    let spin = 12
-    const t0 = performance.now()
-    let settled = false
-    const tick = () => {
-      if (settled) return
-      if ((performance.now() - t0) / 1000 > 1.8) {
-        casing.position.y = 0.012
-        casing.rotation.x = Math.PI / 2
-        settled = true
-        return
-      }
-      const dt = 1 / 60
-      vel.y -= 11 * dt
-      casing.position.addScaledVector(vel, dt)
-      casing.rotation.x += spin * dt
-      if (casing.position.y <= 0.012) {
-        casing.position.y = 0.012
-        if (Math.abs(vel.y) < 1.5) {
-          casing.rotation.x = Math.PI / 2
-          settled = true
-          return
-        }
-        vel.y *= -0.3
-        vel.x *= 0.5
-        vel.z *= 0.5
-        spin *= 0.4
-      }
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
+      .addScaledVector(back, 0.4 + Math.random() * 0.3)
+    this.fxList.push({ mesh: casing, vel, age: 0, life: 1.4, kind: 'casing' })
   }
 
   spawnTracer(scene: THREE.Scene, from: THREE.Vector3, to: THREE.Vector3) {
-    let start = from
-    if (this.viewModel) {
-      this.viewModel.updateWorldMatrix(true, false)
-      start = this.viewModel.localToWorld(MUZZLE_LOCAL.clone())
-    }
-    const dir = new THREE.Vector3().subVectors(to, start)
-    const len = Math.max(0.01, dir.length())
-    const mid = start.clone().add(to).multiplyScalar(0.5)
-    const geo = new THREE.CylinderGeometry(0.006, 0.006, len, 4)
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.7, depthWrite: false })
+    const dir = new THREE.Vector3().subVectors(to, from)
+    const len = dir.length()
+    if (len < 0.05) return
+    const mid = from.clone().add(to).multiplyScalar(0.5)
+    const geo = new THREE.CylinderGeometry(0.004, 0.004, len, 4, 1)
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffe8a0, transparent: true, opacity: 0.85, depthWrite: false
+    })
     const mesh = new THREE.Mesh(geo, mat)
     mesh.position.copy(mid)
     mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize())
     scene.add(mesh)
-    const t0 = performance.now()
-    const tick = () => {
-      const u = (performance.now() - t0) / 100
-      if (u >= 1) {
-        scene.remove(mesh)
-        geo.dispose()
-        mat.dispose()
-        return
-      }
-      mat.opacity = 0.7 * (1 - u)
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
+    this.fxList.push({
+      mesh,
+      vel: new THREE.Vector3(),
+      age: 0,
+      life: 0.08,
+      kind: 'tracer'
+    })
   }
 
 }

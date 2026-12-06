@@ -510,7 +510,8 @@ export class PoliceLine {
 
     const dist = Math.abs(playerPos.x - this.lineX)
     const inZ = playerPos.z > 7 && playerPos.z < 21
-    if (inZ && dist < 5.5) {
+    // When combat swarm is active, skip the pre-combat strike path (conflicting steering)
+    if (!this.aggressive && inZ && dist < 5.5) {
       if (!this.warned) {
         this.warned = true
         onWarn('ایست! نزدیک نشو — مسیر بسته است!')

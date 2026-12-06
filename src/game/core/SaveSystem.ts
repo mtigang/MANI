@@ -56,12 +56,12 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function readFlags(value: unknown): StoryFlags | null {
-  if (value === undefined) return { ...DEFAULT_FLAGS }
-  if (!isRecord(value)) return null
+  // v1 saves may omit flags entirely; partial objects get defaults per-key
+  if (value === undefined || value === null) return { ...DEFAULT_FLAGS }
+  if (!isRecord(value)) return { ...DEFAULT_FLAGS }
   const result = { ...DEFAULT_FLAGS }
   for (const key of Object.keys(DEFAULT_FLAGS) as (keyof StoryFlags)[]) {
-    if (typeof value[key] !== 'boolean') return null
-    result[key] = value[key] as boolean
+    if (typeof value[key] === 'boolean') result[key] = value[key] as boolean
   }
   return result
 }

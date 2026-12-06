@@ -238,6 +238,13 @@ export class Game {
     if (this.orientation.isBlocking()) return
     this.tvWatched = false
     this.tvCinematic = null
+    this.endingPlayed = false
+    this.ending = null
+    this.chapterLocked = false
+    this.samanSmsShown = false
+    this.chapter2Active = false
+    this.failCinematic = null
+    this.policeLine?.resetLine()
     this.menu.hide()
     this.settingsPanel.hide()
     this.intro.hide()
@@ -318,7 +325,7 @@ export class Game {
     // Allow meeting Saman again unless chapter already finished
     this.endingPlayed = false
     this.ending = null
-    this.samanSmsShown = !!story.flags.samanMsgShown
+    this.samanSmsShown = false // re-show path SMS once per session if needed
     this.failCinematic = null
     this.policeLine?.resetLine()
     this.player.sitting = false
