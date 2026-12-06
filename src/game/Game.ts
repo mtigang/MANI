@@ -93,7 +93,16 @@ export class Game {
   private tvGroup: THREE.Group | null = null
   private tvVideo: HTMLVideoElement | null = null
   private tvWatched = false
-  private tvCinematic: { elapsed: number; startFov: number; yaw: number; pitch: number } | null = null
+  private tvCinematic: {
+    elapsed: number
+    startFov: number
+    yaw: number
+    pitch: number
+    startCam: THREE.Vector3
+    idealCam: THREE.Vector3
+    startFeet: THREE.Vector3
+    idealFeet: THREE.Vector3
+  } | null = null
   private tvHintEl: HTMLDivElement | null = null
   private wardrobeGroup: THREE.Group | null = null
   private weaponSys = new WeaponSystem()
@@ -411,28 +420,78 @@ export class Game {
     this.player.velocity.set(0, 0, 0)
     this.hud.hide()
     this.hideInteractHint()
-    this.tvCinematic = { elapsed: 0, startFov: this.camera.fov, yaw: this.player.yaw, pitch: this.player.pitch }
+
+    // Screen center in world space
+    const screen = this.tvGroup.userData.tvScreen as THREE.Object3D | undefined
+    const target = new THREE.Vector3()
+    if (screen) screen.getWorldPosition(target)
+    else target.copy(this.tvGroup.position).add(new THREE.Vector3(0, 1.35, 0))
+
+    // Ideal viewing distance: ~1.75m in front of the screen (into the room).
+    // TV at wall faces roughly -X; use screen world normal if available.
+    const idealDist = 1.75
+    let viewDir = new THREE.Vector3(-1, 0, 0)
+    if (screen) {
+      // PlaneGeometry faces +Z in local space; transform that to world
+      viewDir.set(0, 0, 1).transformDirection(screen.matrixWorld).normalize()
+      // We want to stand on the side the screen faces (toward the room)
+    }
+    // Camera eye position locked at comfortable distance
+    const idealCam = target.clone().addScaledVector(viewDir, idealDist)
+    idealCam.y = Math.max(this.player.height * 0.92, target.y - 0.05)
+    // Keep feet on floor under that camera
+    const idealFeet = idealCam.clone()
+    idealFeet.y = this.player.position.y // preserve standing height base
+
+    // If player is already farther than ideal, still pull to ideal so framing is consistent
+    const startCam = this.camera.position.clone()
+    const startFeet = this.player.position.clone()
+
+    this.tvCinematic = {
+      elapsed: 0,
+      startFov: this.camera.fov,
+      yaw: this.player.yaw,
+      pitch: this.player.pitch,
+      startCam,
+      idealCam,
+      startFeet,
+      idealFeet
+    }
   }
 
   private updateTVCinematic(dt: number) {
     const scene = this.tvCinematic
     if (!scene || !this.tvGroup) return
     scene.elapsed += dt
+
     const screen = this.tvGroup.userData.tvScreen as THREE.Object3D | undefined
     const target = new THREE.Vector3()
     if (screen) screen.getWorldPosition(target)
     else target.copy(this.tvGroup.position).add(new THREE.Vector3(0, 1.35, 0))
+
+    // First ~1.1s: ease camera from current (possibly too-close) to locked ideal distance
+    const pull = THREE.MathUtils.smoothstep(scene.elapsed, 0, 1.1)
+    this.camera.position.lerpVectors(scene.startCam, scene.idealCam, pull)
+    this.player.position.lerpVectors(scene.startFeet, scene.idealFeet, pull)
+    this.player.position.y = scene.idealFeet.y
+
+    // Mild FOV tighten for a focused watch feel — not extreme
     const zoom = THREE.MathUtils.smoothstep(scene.elapsed, 0, 1.1)
-    this.camera.fov = THREE.MathUtils.lerp(scene.startFov, 43, zoom)
+    this.camera.fov = THREE.MathUtils.lerp(scene.startFov, 48, zoom)
     this.camera.updateProjectionMatrix()
     this.camera.lookAt(target)
+
     if (scene.elapsed >= 8) {
       this.tvWatched = true
       this.tvCinematic = null
       this.camera.fov = scene.startFov
       this.camera.updateProjectionMatrix()
-      this.player.yaw = scene.yaw
-      this.player.pitch = scene.pitch
+      // Leave player at the locked viewing spot, facing the TV
+      this.player.position.copy(scene.idealFeet)
+      const dx = target.x - this.player.position.x
+      const dz = target.z - this.player.position.z
+      this.player.yaw = Math.atan2(-dx, -dz)
+      this.player.pitch = 0.02
       this.player.applyToCamera(this.camera)
       this.input.setEnabled(true)
       this.hud.show()
@@ -1606,6 +1665,7 @@ export class Game {
     }
     updateInteractiveWardrobe(this.wardrobeGroup, dt)
     if (this.failCinematic) this.updateFailCinematic(dt)
+    if (this.tvCinematic) this.updateTVCinematic(dt)
     if (this.ending) this.updateEnding(dt)
     this.hud.update(dt)
     const t = this.clock.elapsedTime
@@ -1633,7 +1693,7 @@ export class Game {
       if (v.mesh.position.x < -45) v.mesh.position.x = 35
     }
 
-    if (this.state === 'playing' && !this.orientation.isBlocking() && !this.chapterLocked && !this.failCinematic) {
+    if (this.state === 'playing' && !this.orientation.isBlocking() && !this.chapterLocked && !this.failCinematic && !this.tvCinematic) {
       if (!this.storyUI.isPhoneOpen()) {
         this.player.update(dt)
         if (this.playerShadow) {
@@ -1863,7 +1923,6 @@ export class Game {
 
       // Camera shake from shot
       this.player.applyToCamera(this.camera)
-      if (this.tvCinematic) this.updateTVCinematic(dt)
       if (this.camShake > 0) {
         this.camera.position.x += (Math.random() - 0.5) * this.camShake * 0.15
         this.camera.position.y += (Math.random() - 0.5) * this.camShake * 0.1
