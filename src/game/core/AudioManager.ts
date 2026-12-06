@@ -12,6 +12,7 @@ export class AudioManager {
   private sfxGain: GainNode | null = null
   private ambientStarted = false
   private ambientNodes: AudioNode[] = []
+  private ambientBus: GainNode | null = null
   private footTimer = 0
   private lastFootVariant = 0
   private wasMoving = false
@@ -288,6 +289,9 @@ export class AudioManager {
     await this.resume()
     if (!this.ctx || !this.musicGain || this.ambientStarted) return
     this.ambientStarted = true
+    this.ambientBus = this.ctx.createGain()
+    this.ambientBus.gain.value = 1
+    this.ambientBus.connect(this.musicGain)
     const t = this.ctx.currentTime
     const makeOsc = (type: OscillatorType, freq: number, gain: number) => {
       const o = this.ctx!.createOscillator()
@@ -296,7 +300,7 @@ export class AudioManager {
       const g = this.ctx!.createGain()
       g.gain.value = gain
       o.connect(g)
-      g.connect(this.musicGain!)
+      g.connect(this.ambientBus!)
       o.start(t)
       this.ambientNodes.push(o, g)
       return g
@@ -304,6 +308,39 @@ export class AudioManager {
     makeOsc('sine', 55, 0.18)
     makeOsc('sine', 82.5, 0.1)
     makeOsc('triangle', 110, 0.06)
+  }
+
+  setAmbientVolume(v: number) {
+    if (this.ambientBus) this.ambientBus.gain.value = Math.max(0, Math.min(1, v))
+  }
+
+  setCrowdVolume(v: number) {
+    if (this.crowdNodes) {
+      this.crowdNodes.gain.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) * 0.22, this.ctx?.currentTime ?? 0, 0.05)
+    }
+  }
+
+  /** Two low sine pulses — no asset file. */
+  playHeartbeat() {
+    void this.resume().then(() => {
+      if (!this.ctx || !this.sfxGain) return
+      const pulse = (at: number) => {
+        const o = this.ctx!.createOscillator()
+        o.type = 'sine'
+        o.frequency.value = 60
+        const g = this.ctx!.createGain()
+        const t0 = this.ctx!.currentTime + at
+        g.gain.setValueAtTime(0, t0)
+        g.gain.linearRampToValueAtTime(0.35, t0 + 0.01)
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09)
+        o.connect(g)
+        g.connect(this.sfxGain!)
+        o.start(t0)
+        o.stop(t0 + 0.1)
+      }
+      pulse(0)
+      pulse(0.45)
+    })
   }
 
   stopAmbient() {
@@ -316,6 +353,8 @@ export class AudioManager {
       } catch { /* */ }
     }
     this.ambientNodes = []
+    try { this.ambientBus?.disconnect() } catch { /* */ }
+    this.ambientBus = null
     this.ambientStarted = false
   }
 
