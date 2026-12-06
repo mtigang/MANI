@@ -343,8 +343,14 @@ export class PoliceLine {
           m.matrixAutoUpdate = true
           return
         }
-        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
+        let mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
         if (mat && mat.color && !((mat as unknown) as THREE.MeshBasicMaterial).isMeshBasicMaterial) {
+          // Clone so shared uniform materials are not permanently darkened for all officers
+          if (m.userData.baseColor == null) {
+            m.userData.baseColor = mat.color.getHex()
+            mat = mat.clone()
+            m.material = mat
+          }
           mat.color.offsetHSL(0, 0.05, -0.18)
           mat.needsUpdate = true
         }
@@ -355,6 +361,10 @@ export class PoliceLine {
       if (o.userData.alive) o.userData.aggro = true
     })
     this.aggressive = true
+    this.nearTime = 0
+    this.strikePhase = 'none'
+    this.strikeT = 0
+    this.attackTimer = 0
     return true
   }
 
@@ -378,14 +388,20 @@ export class PoliceLine {
       o.userData.alive = true
       o.userData.hp = 100
       o.userData.aggro = false
+      o.userData.dying = false
       o.position.set(o.userData.homeX, 0, o.userData.homeZ)
       o.rotation.set(0, o.userData.homeRotY, 0)
       o.traverse((c) => {
         const m = c as THREE.Mesh
-        if (m.isMesh && m.material && (m.material as THREE.MeshStandardMaterial).color) {
-          // leave materials; death darkened them — rebuild is heavy, slight brighten
-          const mat = m.material as THREE.MeshStandardMaterial
-          if (mat.color) mat.color.multiplyScalar(1.05)
+        if (!m.isMesh || !m.material) return
+        if (m.userData.stuckBlood) {
+          // remove death blood from previous life
+          m.parent?.remove(m)
+          return
+        }
+        const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
+        if (mat?.color && m.userData.baseColor != null) {
+          mat.color.setHex(m.userData.baseColor as number)
         }
       })
     })
@@ -497,13 +513,13 @@ export class PoliceLine {
     if (inZ && dist < 5.5) {
       if (!this.warned) {
         this.warned = true
-        onWarn('اینجا وایسا! مسیر بسته است!')
+        onWarn('ایست! نزدیک نشو — مسیر بسته است!')
         audio.playPoliceWarn()
       }
       this.nearTime += dt
       if (this.nearTime > 0.35 && this.strikePhase === 'none') {
         this.strikePhase = 'closing'
-        onWarn('نزدیک نشو! وایسا!')
+        onWarn('گفتم وایسا! یک قدم دیگه…')
       }
       // Charge until almost nose-to-nose (~30cm). Baton does NOT move until then.
       let nearest = 999

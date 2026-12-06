@@ -157,6 +157,6 @@ export const story = new StoryManager()
 export const OBJECTIVE_TEXT: Record<Exclude<ObjectiveId, null>, string> = {
   leave_home: 'از خانه خارج شو',
   reach_meetup: 'به محل قرار برس',
-  go_right: 'مسیر سمت چپ را ادامه بده',
+  go_right: 'مسیر سمت راست را ادامه بده',
   find_saman: 'سامان را پیدا کن'
 }

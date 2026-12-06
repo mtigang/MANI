@@ -87,6 +87,9 @@ export class Game {
   } | null = null
   private saman: SamanNPC | null = null
   private samanSmsShown = false
+  private ambientMutedUntil = 0
+  private proximityHintAt = 0
+  private lastProximityKey = ''
   private ending: { t: number; phase: number } | null = null
   private endingFadeEl: HTMLDivElement | null = null
   private inventoryOpen = false
@@ -251,6 +254,12 @@ export class Game {
     this.state = 'playing'
     this.hud.show()
     this.input.setEnabled(true)
+    this.endingPlayed = false
+    this.ending = null
+    this.samanSmsShown = false
+    this.chapter2Active = false
+    this.failCinematic = null
+    this.policeLine?.resetLine()
     this.player.sitAt(-4.15, -4.0, 0.35)
     this.player.setGroundY(0)
     this.showStandHint()
@@ -270,12 +279,16 @@ export class Game {
 
   private onPhoneClosed() {
     this.input.setUiMode(false)
-    // Player must right-click to re-lock look; cursor stays visible until then
     story.onPhoneOpened()
-    if (!story.flags.innerVoicePlayed) {
-      story.onInnerVoice()
-      this.storyUI.showSubtitle('کلیک راست: نگاه · ESC: ماوس', 3200)
-    }
+    // Weight of the message — short breath before the world continues
+    this.camShake = Math.max(this.camShake, 1.4)
+    this.storyUI.showSubtitle('…باید برم.', 2200)
+    setTimeout(() => {
+      if (!story.flags.innerVoicePlayed) {
+        story.onInnerVoice()
+        this.storyUI.showSubtitle('کلیک راست: نگاه · ESC: ماوس', 2800)
+      }
+    }, 1800)
   }
 
   private continueGame() {
@@ -303,6 +316,12 @@ export class Game {
     this.state = 'playing'
     this.hud.show()
     this.input.setEnabled(true)
+    // Allow meeting Saman again unless chapter already finished
+    this.endingPlayed = false
+    this.ending = null
+    this.samanSmsShown = !!story.flags.samanMsgShown
+    this.failCinematic = null
+    this.policeLine?.resetLine()
     this.player.sitting = false
     this.player.position.set(s.position.x, s.position.y, s.position.z)
     this.player.yaw = s.yaw
@@ -1397,7 +1416,8 @@ export class Game {
   }
 
   private playEnding() {
-    if (this.endingPlayed && this.ending) return
+    if (this.ending) return // already in dialogue
+    if (this.endingPlayed) return
     this.endingPlayed = true
     this.chapterLocked = true
     this.saman?.setDialogue(true)
@@ -1610,6 +1630,33 @@ export class Game {
 
 
   /** Mark static world meshes so Three.js skips matrix updates every frame. */
+
+  /** Quiet inner lines near props — no VO, just subtitles. */
+  private updateProximityThoughts() {
+    if (this.state !== 'playing' || this.ending || this.failCinematic) return
+    const now = performance.now() / 1000
+    if (now - this.proximityHintAt < 8) return
+    const p = this.player.position
+    let key = ''
+    let line = ''
+    // Window on east wall
+    if (Math.abs(p.x - 5.2) < 1.4 && Math.abs(p.z) < 2.2) {
+      key = 'window'
+      line = 'هوا سرده. دی ماهه.'
+    } else if (this.tvGroup && p.distanceTo(this.tvGroup.position) < 2.0 && !this.tvGroup.userData.tvPowered) {
+      key = 'tv_off'
+      line = 'باید خبرها را ببینم…'
+    } else if (p.x < -3.5 && p.z < -2.5 && this.player.sitting) {
+      key = 'bed'
+      line = 'نمی‌تونم اینجا بمونم.'
+    }
+    if (key && key !== this.lastProximityKey) {
+      this.lastProximityKey = key
+      this.proximityHintAt = now
+      this.storyUI.showSubtitle(line, 2600)
+    }
+  }
+
   private freezeStaticScene() {
     if (this.staticSceneFrozen) return
     this.staticSceneFrozen = true
@@ -1644,12 +1691,16 @@ export class Game {
     this.raycastMeshes = []
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh
-      if (!m.isMesh || !m.geometry) return
+      if (!m.isMesh || !m.geometry || !m.visible) return
+      // Skip disposed / detached (parent chain must reach scene)
       let p: THREE.Object3D | null = m
+      let inScene = false
       while (p) {
+        if (p === this.scene) { inScene = true; break }
         if (p.userData.isPoliceOfficer || p.userData.isWardrobeGun || p.userData.crowdAnim) return
         p = p.parent
       }
+      if (!inScene) return
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
       if (m.geometry.boundingSphere && m.geometry.boundingSphere.radius < 0.05) return
       this.raycastMeshes.push(m)
@@ -1726,6 +1777,7 @@ export class Game {
         }
       }
 
+      this.updateProximityThoughts()
       audio.updateListener(
         this.player.position.x, this.player.position.y, this.player.position.z,
         this.player.yaw, this.player.pitch, dt
@@ -1801,7 +1853,16 @@ export class Game {
       const pz = this.player.position.z
       const px = this.player.position.x
       if (pz > 6.5) story.onLeftRoom()
-      if (pz > 16) story.onLeftBuilding()
+      if (pz > 16 && !story.flags.leftBuilding) {
+        story.onLeftBuilding()
+        // Silence before the street — cinematic breath (once)
+        this.ambientMutedUntil = performance.now() / 1000 + 3.5
+        audio.stopAmbient()
+        this.storyUI.showSubtitle('…', 1400)
+        setTimeout(() => {
+          if (this.state === 'playing') void audio.startAmbient()
+        }, 3500)
+      }
       if (pz > 10 && Math.abs(px) > 2) story.onEnteredStreet()
       if (px < -10) story.onNearPolice()
       if (px > 8) story.onGoRightPath()
@@ -2019,8 +2080,12 @@ export class Game {
     this.introVideo.destroy()
     this.tvVideo?.pause()
     if (this.tvVideo) {
+      const src = this.tvVideo.currentSrc || this.tvVideo.src
       this.tvVideo.removeAttribute('src')
       this.tvVideo.load()
+      if (src && src.startsWith('blob:')) {
+        try { URL.revokeObjectURL(src) } catch { /* */ }
+      }
       this.tvVideo = null
     }
     this.input.destroy()

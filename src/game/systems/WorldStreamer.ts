@@ -59,6 +59,12 @@ export class WorldStreamer {
     group.name = `chunk_${entry.def.id}`
     try {
       await entry.def.build(group, colliders)
+      // Freeze static transforms in streamed chunk (same FPS win as main freezeStaticScene)
+      group.traverse((o) => {
+        if (o.userData.crowdAnim || o.userData.dynamic || o.userData.isPoliceOfficer) return
+        o.matrixAutoUpdate = false
+        o.updateMatrix()
+      })
       this.scene.add(group)
       this.worldColliders.push(...colliders)
       entry.group = group

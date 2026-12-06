@@ -39,6 +39,7 @@ export class InputManager {
   private touchRight = 0
   private touchRun = false
   private touchJump = false
+  private jumpPulse = 0
   private lookPointer: number | null = null
   private lastLookX = 0
   private lastLookY = 0
@@ -187,7 +188,7 @@ export class InputManager {
       <div style="position:absolute;right:5%;bottom:7%;display:flex;gap:12px;align-items:flex-end;pointer-events:none;">
         <button data-mani-control="run" aria-label="دویدن" style="pointer-events:auto;width:54px;height:54px;border-radius:50%;border:1px solid #ffffff88;background:#161923aa;color:white;font-size:12px;">دویدن</button>
         <button data-mani-control="interact" aria-label="تعامل" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">تعامل</button>
-        <button data-mani-control="jump" aria-label="پرش یا ایستادن" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:13px;">بلندشو</button>
+        <button data-mani-control="jump" aria-label="پرش یا ایستادن" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ffffff88;background:#26344aaa;color:white;font-size:12px;">پرش</button>
         <button data-mani-control="fire" aria-label="شلیک" style="pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #ff886688;background:#4a2020aa;color:white;font-size:13px;">شلیک</button>
       </div>
     `
@@ -265,7 +266,7 @@ export class InputManager {
       const control = button.dataset.maniControl
       const set = (down: boolean) => {
         if (control === 'run') this.touchRun = down
-        if (control === 'jump') this.touchJump = down
+        if (control === 'jump') { this.touchJump = down; if (down) this.jumpPulse = 0.2 }
         if (control === 'interact') this.state.interact = down
         if (control === 'fire' && down) this.state.fire = true
       }
@@ -318,7 +319,8 @@ export class InputManager {
     this.state.forward = THREE_CLAMP(this.state.forward)
     this.state.right = THREE_CLAMP(this.state.right)
     this.state.run = this.touchRun || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')
-    this.state.jump = this.touchJump || this.keys.has('Space')
+    if (this.jumpPulse > 0) this.jumpPulse -= 0.016
+    this.state.jump = this.touchJump || this.jumpPulse > 0 || this.keys.has('Space')
   }
 
   consumePause() {
