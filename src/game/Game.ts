@@ -1065,9 +1065,7 @@ export class Game {
       ctx.strokeRect(44, 44, canvas.width - 88, canvas.height - 88)
       // Title
       const precinctLabel = 'کلانتری خیابان سلسبیل'
-      ctx.save()
-      ctx.translate(canvas.width, 0)
-      ctx.scale(-1, 1)
+      // Draw RTL text upright (no canvas flip — plane faces the street correctly)
       ctx.direction = 'rtl'
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -1081,13 +1079,9 @@ export class Game {
       ctx.fillStyle = '#a8c4b0'
       ctx.font = '500 28px Tahoma, "Segoe UI", Arial, sans-serif'
       ctx.fillText('نیروی انتظامی جمهوری اسلامی ایران', canvas.width / 2, canvas.height / 2 + 58)
-      ctx.restore()
       const signTex = new THREE.CanvasTexture(canvas)
       signTex.colorSpace = THREE.SRGBColorSpace
       signTex.anisotropy = 4
-      signTex.wrapS = THREE.RepeatWrapping
-      signTex.repeat.x = -1
-      signTex.offset.x = 1
       signTex.needsUpdate = true
       const signH = Math.max(1.05, signWidth * 0.22)
       // Back plate (gives depth)
@@ -1275,12 +1269,12 @@ export class Game {
       this.player.applyToCamera(this.camera)
       if (t > 0.82 && fc.phase < 2) {
         fc.phase = 2
-        this.camShake = 4.2
+        this.camShake = 5.5
         const flash = document.createElement('div')
         flash.style.cssText = 'position:fixed;inset:0;background:radial-gradient(circle at 50% 42%,rgba(90,12,12,.97) 0%,rgba(4,4,6,.98) 60%);opacity:1;z-index:285;pointer-events:none;transition:opacity .35s'
         this.uiRoot.appendChild(flash)
         setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 400) }, 80)
-        this.storyUI.showSubtitle('ضربه به چشم  ·  مانی به زمین افتاد', 2600)
+        this.storyUI.showSubtitle('ضربه باتوم به سر  ·  مانی از پا افتاد', 2800)
       }
       if (t > 0.82) {
         const fall = Math.min(1, (t - 0.82) / 0.3)
@@ -1361,15 +1355,26 @@ export class Game {
       if (!this.inventoryEl) {
         this.inventoryEl = document.createElement('div')
         this.inventoryEl.id = 'inventory-panel'
-        this.inventoryEl.innerHTML = `
-          <div class="inv-card">
-            <h3>موجودی</h3>
-            <div class="inv-slot">${this.hasWeapon ? 'اسلحه · Blaster' : 'خالی'}</div>
-            <p class="inv-sub">مدل سه‌بعدی در موجودی</p>
-            <p class="inv-hint">I بستن · ESC ماوس</p>
-          </div>`
         this.uiRoot.appendChild(this.inventoryEl)
       }
+      const gun = this.weaponSys.owned
+      const drawn = this.weaponSys.isEquipped
+      this.inventoryEl.innerHTML = `
+          <div class="inv-card">
+            <h3>اینونتوری</h3>
+            <div class="inv-slots">
+              <div class="inv-slot ${gun ? 'filled' : ''}">
+                <span class="inv-key">1</span>
+                <span class="inv-item">${gun ? (drawn ? 'اسلحه (در دست)' : 'اسلحه') : 'خالی'}</span>
+              </div>
+              <div class="inv-slot ${!drawn ? 'filled' : ''}">
+                <span class="inv-key">2</span>
+                <span class="inv-item">دست خالی</span>
+              </div>
+            </div>
+            <p class="inv-hint">۱: اسلحه در دست · ۲: غلاف · I بستن</p>
+          </div>
+        `
       this.inventoryEl.classList.add('open')
     } else {
       this.inventoryEl?.classList.remove('open')
@@ -1754,13 +1759,13 @@ export class Game {
           } else if (this.weaponSys.canPickup(this.player.position, this.wardrobeGroup)) {
             this.showInteractHint('E  ·  برداشتن اسلحه')
             if (this.input.consumeInteract()) {
-              // Warm view-model first so equip never hitches / glitches into camera
+              // Pickup into inventory only — press 1 to draw (no equip hitch)
               this.weaponSys.warmup(this.camera)
               if (this.weaponSys.pickup(this.wardrobeGroup)) {
-                this.weaponSys.equip(this.camera)
-                this.fpBody?.setArmed(true)
-                this.hud.setCrosshairVisible(true)
-                this.storyUI.showSubtitle('اسلحه آماده است — کلیک چپ: شلیک', 2800)
+                this.weaponSys.holster()
+                this.fpBody?.setArmed(false)
+                this.hud.setCrosshairVisible(false)
+                this.storyUI.showSubtitle('اسلحه در اینونتوری — کلید ۱: دست · کلید ۲: غلاف', 3200)
               }
             }
           } else {
@@ -1847,11 +1852,15 @@ export class Game {
         if (this.weaponSys.owned) {
           this.weaponSys.equip(this.camera)
           this.fpBody.setArmed(true)
+          this.hud.setCrosshairVisible(true)
+          this.storyUI.showSubtitle('اسلحه در دست — کلیک چپ: شلیک', 1800)
         }
       }
       if (this.input.consumeHolsterWeapon()) {
         this.weaponSys.holster()
         this.fpBody.setArmed(false)
+        this.hud.setCrosshairVisible(false)
+        if (this.weaponSys.owned) this.storyUI.showSubtitle('اسلحه غلاف شد', 1400)
       }
       if (this.input.consumeCrouch()) {
         this.player.toggleCrouch()
@@ -1865,6 +1874,10 @@ export class Game {
       if (molotovHit === 'hit') {
         this.storyUI.showSubtitle('کلانتری آتش گرفت…', 3500)
         this.camShake = 1.8
+      } else if (molotovHit === 'miss') {
+        // Missed station — get another molotov from the scene
+        this.molotovSys.giveToPlayer(this.camera)
+        this.storyUI.showSubtitle('نخورد… دوباره از سامان بگیر و به کلانتری بزن', 3200)
       }
       // Free fire when armed + pointer locked (or mobile)
       if (this.chapter2Active && this.molotovSys.hasMolotov && (this.input.isPointerLocked() || this.device === 'mobile')) {

@@ -11,7 +11,10 @@ const GEO = {
   neck: new THREE.CylinderGeometry(0.065, 0.08, 0.14, 8),
   head: new THREE.SphereGeometry(0.15, 12, 10),
   hair: new THREE.SphereGeometry(0.155, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-  shoe: new THREE.CapsuleGeometry(0.065, 0.16, 3, 6),
+  shoe: new THREE.BoxGeometry(0.12, 0.08, 0.24),
+  thigh: new THREE.CapsuleGeometry(0.08, 0.22, 3, 6),
+  shin: new THREE.CapsuleGeometry(0.07, 0.22, 3, 6),
+  knee: new THREE.SphereGeometry(0.065, 6, 6),
   eye: new THREE.SphereGeometry(0.018, 6, 6),
   pupil: new THREE.SphereGeometry(0.01, 6, 6),
   mask: new THREE.SphereGeometry(0.1, 10, 8, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.42),
@@ -193,22 +196,23 @@ export function createCrowdHumanoid(
   armR.castShadow = false
   shoulderR.add(armR)
 
-  const legL = new THREE.Mesh(GEO.leg, pants)
-  legL.position.set(0, -0.28, 0)
-  legL.castShadow = false
+  // Thigh + knee + shin (feet stay on ground via shoe y)
+  const legL = new THREE.Group()
+  const thighL = new THREE.Mesh(GEO.thigh, pants); thighL.position.set(0, -0.12, 0); legL.add(thighL)
+  const kneeL = new THREE.Mesh(GEO.knee, pants); kneeL.position.set(0, -0.26, 0.015); legL.add(kneeL)
+  const shinL = new THREE.Mesh(GEO.shin, pants); shinL.position.set(0, -0.4, 0.01); legL.add(shinL)
   hipL.add(legL)
-  const legR = new THREE.Mesh(GEO.leg, pants)
-  legR.position.set(0, -0.28, 0)
-  legR.castShadow = false
+  const legR = new THREE.Group()
+  const thighR = new THREE.Mesh(GEO.thigh, pants); thighR.position.set(0, -0.12, 0); legR.add(thighR)
+  const kneeR = new THREE.Mesh(GEO.knee, pants); kneeR.position.set(0, -0.26, 0.015); legR.add(kneeR)
+  const shinR = new THREE.Mesh(GEO.shin, pants); shinR.position.set(0, -0.4, 0.01); legR.add(shinR)
   hipR.add(legR)
 
   const shoeL = new THREE.Mesh(GEO.shoe, shoeM)
-  shoeL.position.set(-0.12, 0.08, 0.04)
-  shoeL.rotation.x = Math.PI / 2
+  shoeL.position.set(-0.12, 0.04, 0.05)
   group.add(shoeL)
   const shoeR = new THREE.Mesh(GEO.shoe, shoeM)
-  shoeR.position.set(0.12, 0.08, 0.04)
-  shoeR.rotation.x = Math.PI / 2
+  shoeR.position.set(0.12, 0.04, 0.05)
   group.add(shoeR)
 
   let placard: THREE.Object3D | undefined
@@ -249,7 +253,7 @@ export function updateCrowdHumanoid(group: THREE.Group, t: number) {
   if (!m) return
   // lightweight idle only (legacy path)
   const s = Math.sin(t * 1.6 + m.phase)
-  m.group.position.y = Math.abs(s) * 0.02
+  m.group.position.y = 0
 }
 
 export function notifyCrowdShot(x: number, z: number) {
@@ -305,7 +309,7 @@ export function updateAllCrowd(
       const sd = Math.sqrt(sx * sx + sz * sz)
       if (sd < 15) {
         // duck + move away
-        m.group.position.y = -0.08
+        m.group.position.y = 0
         m.shoulderL.rotation.x = -1.2
         m.shoulderR.rotation.x = -1.2
         m.head.rotation.x = 0.35

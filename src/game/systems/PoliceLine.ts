@@ -171,12 +171,18 @@ export class PoliceLine {
         const glove = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), dark)
         glove.position.set(side * 0.38, 0.78, 0.03)
         o.add(glove)
-        const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.48, 4, 8), dark)
-        leg.position.set(side * 0.14, 0.42, 0)
-        o.add(leg)
-        const boot = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 3, 8), dark)
-        boot.position.set(side * 0.14, 0.12, 0.07)
-        boot.rotation.x = Math.PI / 2
+        // Articulated leg: thigh + knee + shin + boot, soles on ground (y=0)
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 3, 8), dark)
+        thigh.position.set(side * 0.13, 0.72, 0)
+        o.add(thigh)
+        const knee = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), dark)
+        knee.position.set(side * 0.13, 0.52, 0.02)
+        o.add(knee)
+        const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 3, 8), dark)
+        shin.position.set(side * 0.13, 0.32, 0.01)
+        o.add(shin)
+        const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.26), dark)
+        boot.position.set(side * 0.13, 0.05, 0.06)
         o.add(boot)
       }
       o.userData.isPoliceOfficer = true
@@ -426,42 +432,50 @@ export class PoliceLine {
     if (this.failed) return false
     const pulse = (Math.sin(t * 10) + 1) * 0.5
 
-    // Combat: remaining officers rush the player after a kill
+    // Combat: officers SWARM in a circle — not a straight line charge
     if (this.aggressive) {
       let nearest = 999
-      this.officers.forEach((o) => {
-        if (!o.userData.alive) return
+      const alive = this.officers.filter((o) => o.userData.alive)
+      alive.forEach((o, idx) => {
         const dx = playerPos.x - o.position.x
         const dz = playerPos.z - o.position.z
         const dist = Math.sqrt(dx * dx + dz * dz) || 0.001
         nearest = Math.min(nearest, dist)
-        if (dist > 0.4) {
-          const speed = 4.0
-          let nx = o.position.x + (dx / dist) * speed * dt
-          let nz = o.position.z + (dz / dist) * speed * dt
-          nz = Math.max(8.5, Math.min(20.5, nz))
-          nx = Math.min(nx, 4.0)
-          nx = Math.max(nx, this.lineX - 2)
-          o.position.x = nx
-          o.position.z = nz
-          o.rotation.y = Math.atan2(dx, dz)
+        // Each officer aims for a unique angle around the player (circular surround)
+        const ring = 0.55 + (idx % 3) * 0.22
+        const angle = (idx / Math.max(1, alive.length)) * Math.PI * 2 + this.attackTimer * 0.35
+        const tx = playerPos.x + Math.cos(angle) * ring
+        const tz = playerPos.z + Math.sin(angle) * ring
+        const tdx = tx - o.position.x
+        const tdz = tz - o.position.z
+        const td = Math.sqrt(tdx * tdx + tdz * tdz) || 0.001
+        if (td > 0.12) {
+          const speed = 3.8 + (idx % 2) * 0.6
+          o.position.x += (tdx / td) * speed * dt
+          o.position.z += (tdz / td) * speed * dt
+          o.position.z = Math.max(7.5, Math.min(22, o.position.z))
+          o.position.x = Math.max(this.lineX - 3.5, Math.min(6.5, o.position.x))
         }
-        // Baton stays idle until intimate range — no far-away waving
+        o.position.y = 0 // feet glued to ground
+        o.rotation.y = Math.atan2(dx, dz)
         const arm = o.userData.batonArm as THREE.Group | undefined
-        if (arm && dist > 0.55) {
-          arm.rotation.x = 0
-          arm.rotation.z = 0
-        } else if (arm && dist <= 0.55) {
-          arm.rotation.x = -0.35
-          arm.rotation.z = 0.1
+        if (arm) {
+          if (dist > 0.7) {
+            arm.rotation.x = 0
+            arm.rotation.z = 0
+          } else {
+            // wind-up only when close
+            arm.rotation.x = -0.55
+            arm.rotation.z = 0.25
+          }
         }
       })
       this.attackTimer += dt
       if (this.attackTimer > 0.08 && this.attackTimer < 0.12) {
-        onWarn('پلیس‌ها آتش گشودند!')
+        onWarn('پُلیس‌ها حمله کردند!')
       }
-      // Fail only when an officer is centimeters away (cinematic hand-off)
-      if (nearest < 0.45 && this.attackTimer > 0.7) {
+      // Fail when any officer closes to intimate range
+      if (nearest < 0.42 && this.attackTimer > 0.55) {
         this.failed = true
         onWarn('باتوم!')
         onClear()
@@ -505,6 +519,7 @@ export class PoliceLine {
             officer.position.x += (dx / d) * spd * dt
             officer.position.z += (dz / d) * spd * dt
             officer.position.z = Math.max(8.5, Math.min(20.5, officer.position.z))
+            officer.position.y = 0
             officer.rotation.y = Math.atan2(dx, dz)
           }
           const arm = officer.userData.batonArm as THREE.Group | undefined

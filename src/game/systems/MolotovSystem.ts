@@ -153,7 +153,7 @@ export class MolotovSystem {
     return true
   }
 
-  update(dt: number, scene: THREE.Scene, stationBox: THREE.Box3 | null): 'hit' | null {
+  update(dt: number, scene: THREE.Scene, stationBox: THREE.Box3 | null): 'hit' | 'miss' | null {
     if (this.cooldown > 0) this.cooldown -= dt
     // Animate view-model flame layers
     if (this.viewModel) {
@@ -172,15 +172,28 @@ export class MolotovSystem {
       f.mesh.position.addScaledVector(f.vel, dt)
       f.mesh.rotation.x += dt * 7
       f.mesh.rotation.z += dt * 5
-      let hit = false
-      if (stationBox && stationBox.containsPoint(f.mesh.position)) hit = true
-      if (f.mesh.position.y < 0.05 || f.age > 3.5) hit = true
-      if (hit) {
+      const onStation = !!(stationBox && stationBox.clone().expandByScalar(0.85).containsPoint(f.mesh.position))
+      const grounded = f.mesh.position.y < 0.08 || f.age > 3.5
+      if (onStation) {
         const pos = f.mesh.position.clone()
+        // Snap fire to station center so only the precinct burns
+        if (stationBox) {
+          const c = new THREE.Vector3()
+          stationBox.getCenter(c)
+          pos.x = c.x
+          pos.z = c.z
+          pos.y = Math.max(0.15, stationBox.min.y + 0.2)
+        }
         scene.remove(f.mesh)
         this.inFlight = null
         this.spawnFire(scene, pos)
         return 'hit'
+      }
+      if (grounded) {
+        scene.remove(f.mesh)
+        this.inFlight = null
+        // small dud spark only — no building fire
+        return 'miss'
       }
     }
     if (this.fireFx) {

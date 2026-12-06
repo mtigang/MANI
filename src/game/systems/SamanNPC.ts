@@ -45,13 +45,21 @@ export class SamanNPC {
     const hair = new THREE.MeshStandardMaterial({ color: 0x1a1510, roughness: 0.9 })
     const shoe = new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.7 })
 
+    // Legs with knees — soles on ground
     for (const sx of [-0.12, 0.12]) {
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.55, 4, 8), pants)
-      leg.position.set(sx, 0.45, 0)
-      leg.castShadow = true
-      this.group.add(leg)
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.28), shoe)
-      s.position.set(sx, 0.06, 0.04)
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.28, 4, 8), pants)
+      thigh.position.set(sx, 0.72, 0)
+      thigh.castShadow = true
+      this.group.add(thigh)
+      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), pants)
+      knee.position.set(sx, 0.52, 0.02)
+      this.group.add(knee)
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 4, 8), pants)
+      shin.position.set(sx, 0.32, 0.01)
+      shin.castShadow = true
+      this.group.add(shin)
+      const s = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.26), shoe)
+      s.position.set(sx, 0.04, 0.05)
       this.group.add(s)
     }
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.45, 4, 10), jacket)
@@ -81,20 +89,62 @@ export class SamanNPC {
     handR.position.set(0, -0.45, 0.02)
     this.shoulderR.add(handR)
 
+    // More realistic face (not a bare sphere)
     this.head = new THREE.Group()
-    this.head.position.set(0, 1.55, 0)
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 12), skin)
+    this.head.position.set(0, 1.58, 0)
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 14), skin)
+    skull.scale.set(0.95, 1.05, 0.92)
     skull.castShadow = true
     this.head.add(skull)
-    const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 10), hair)
-    hairMesh.scale.set(1, 0.7, 1)
-    hairMesh.position.y = 0.06
+    // Jaw soft
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), skin)
+    jaw.scale.set(0.85, 0.55, 0.7)
+    jaw.position.set(0, -0.08, 0.02)
+    this.head.add(jaw)
+    // Hair
+    const hairMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), hair)
+    hairMesh.scale.set(1.02, 0.75, 1.0)
+    hairMesh.position.y = 0.07
     this.head.add(hairMesh)
+    const browMat = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 0.85 })
+    for (const sx of [-0.045, 0.045]) {
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.012), browMat)
+      brow.position.set(sx, 0.05, 0.12)
+      brow.rotation.z = sx > 0 ? -0.15 : 0.15
+      this.head.add(brow)
+    }
+    const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf0ebe4, roughness: 0.45 })
+    const pupil = new THREE.MeshStandardMaterial({ color: 0x1a1510, roughness: 0.35 })
+    for (const sx of [-0.04, 0.04]) {
+      const ew = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), eyeWhite)
+      ew.position.set(sx, 0.018, 0.13)
+      this.head.add(ew)
+      const ep = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), pupil)
+      ep.position.set(sx, 0.018, 0.145)
+      this.head.add(ep)
+    }
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.045, 6), skin)
+    nose.rotation.x = Math.PI / 2.3
+    nose.position.set(0, -0.01, 0.14)
+    this.head.add(nose)
+    const mouth = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.012, 0.012),
+      new THREE.MeshStandardMaterial({ color: 0x8a4a42, roughness: 0.7 })
+    )
+    mouth.position.set(0, -0.055, 0.125)
+    this.head.add(mouth)
+    const earL = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), skin)
+    earL.position.set(-0.14, 0.0, 0)
+    earL.scale.set(0.5, 1, 0.7)
+    this.head.add(earL)
+    const earR = earL.clone()
+    earR.position.x = 0.14
+    this.head.add(earR)
     this.group.add(this.head)
 
     const marker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xe8c070, emissive: 0x886622, emissiveIntensity: 0.4 })
+      new THREE.SphereGeometry(0.05, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe8c070, emissive: 0x886622, emissiveIntensity: 0.35 })
     )
     marker.position.set(0, 1.95, 0)
     this.group.add(marker)

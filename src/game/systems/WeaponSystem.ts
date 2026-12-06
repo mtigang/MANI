@@ -225,7 +225,7 @@ export class WeaponSystem {
     wardrobe.remove(this.worldProp)
     this.worldProp = null
     this.hasWeapon = true
-    this.equipped = true
+    this.equipped = false // inventory only — player presses 1 to draw
     audio.playClick()
     return true
   }
