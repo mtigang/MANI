@@ -87,7 +87,6 @@ export class Game {
   } | null = null
   private saman: SamanNPC | null = null
   private samanSmsShown = false
-  private ambientMutedUntil = 0
   private proximityHintAt = 0
   private lastProximityKey = ''
   private ending: { t: number; phase: number } | null = null
@@ -1856,7 +1855,6 @@ export class Game {
       if (pz > 16 && !story.flags.leftBuilding) {
         story.onLeftBuilding()
         // Silence before the street — cinematic breath (once)
-        this.ambientMutedUntil = performance.now() / 1000 + 3.5
         audio.stopAmbient()
         this.storyUI.showSubtitle('…', 1400)
         setTimeout(() => {
