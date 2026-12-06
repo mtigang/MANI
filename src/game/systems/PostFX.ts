@@ -45,9 +45,9 @@ export class PostFX {
     composer.addPass(new RenderPass(this.scene, this.camera))
 
     // Bloom: soft glow on emissive bulbs / sirens / fire — not blown out
-    const strength = quality === 'ultra' ? 0.28 : quality === 'high' ? 0.22 : 0.14
+    const strength = quality === 'ultra' ? 0.28 : quality === 'high' ? 0.22 : 0.10
     const radius = quality === 'ultra' ? 0.55 : 0.4
-    const threshold = 0.82
+    const threshold = 0.72
     const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), strength, radius, threshold)
     bloom.resolution.set(Math.floor(w * 0.5), Math.floor(h * 0.5)) // half-res bloom = big FPS win
     composer.addPass(bloom)
@@ -156,8 +156,8 @@ export function createNightSky(): THREE.Mesh {
     depthWrite: false,
     uniforms: {
       topColor: { value: new THREE.Color(0x0a0a1a) },
-      midColor: { value: new THREE.Color(0x12182a) },
-      bottomColor: { value: new THREE.Color(0x1a2040) }
+      midColor: { value: new THREE.Color(0x14182e) },
+      bottomColor: { value: new THREE.Color(0x241830) }
     },
     vertexShader: /* glsl */ `
       varying vec3 vWorldPos;
