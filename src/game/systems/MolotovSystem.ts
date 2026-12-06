@@ -220,8 +220,7 @@ export class MolotovSystem {
         }
       })
       if (this.fireT > 12) {
-        scene.remove(this.fireFx)
-        this.fireFx = null
+        this.disposeFire(scene)
         this.fireLight = null
       }
     }
@@ -233,15 +232,21 @@ export class MolotovSystem {
     scene.remove(this.fireFx)
     this.fireFx.traverse((o) => {
       const m = o as THREE.Mesh
-      if (!m.isMesh) return
-      m.geometry?.dispose()
-      const mats = Array.isArray(m.material) ? m.material : [m.material]
-      mats.forEach((mat) => mat?.dispose())
+      if (m.isMesh) {
+        m.geometry?.dispose()
+        const mats = Array.isArray(m.material) ? m.material : [m.material]
+        mats.forEach((mat) => mat?.dispose())
+      }
     })
     this.fireFx = null
+    if (this.fireLight) {
+      scene.remove(this.fireLight)
+      this.fireLight = null
+    }
   }
 
   private spawnFire(scene: THREE.Scene, pos: THREE.Vector3) {
+    if (this.fireFx) this.disposeFire(scene)
     const g = new THREE.Group()
     g.position.copy(pos)
     g.position.y = Math.max(0.05, pos.y * 0.3)
