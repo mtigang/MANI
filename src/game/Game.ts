@@ -111,6 +111,14 @@ export class Game {
   private weaponSys = new WeaponSystem()
   private molotovSys = new MolotovSystem()
   private postFX: PostFX | null = null
+  private winLight: THREE.PointLight | null = null
+  private tvScreenLight: THREE.PointLight | null = null
+  private lampLights: THREE.PointLight[] = []
+  private lampPositions: THREE.Vector3[] = []
+  private shownPoliceStage1 = false
+  private shownPoliceStage2 = false
+  private endingFadeEl: HTMLDivElement | null = null
+  private crowdFillLight: THREE.PointLight | null = null
   private chapter2Active = false
   private stationBounds: THREE.Box3 | null = null
   private vehicleManager = new VehicleManager()
@@ -135,6 +143,7 @@ export class Game {
       alpha: false,
       logarithmicDepthBuffer: false
     })
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.15
@@ -144,7 +153,7 @@ export class Game {
     this.scene = new THREE.Scene()
     // Linear fog starts past the house so the room stays clean (no indoor haze)
     this.scene.background = new THREE.Color(0x0c0c18)
-    this.scene.fog = new THREE.Fog(0x12182a, 22, 68)
+    this.scene.fog = new THREE.Fog(0x1a1520, 16, 52)
 
     this.camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.08, 70)
     // Viewmodels (arms, pistol) are children of the camera and only render if the camera is in the scene.
@@ -244,6 +253,8 @@ export class Game {
     this.samanSmsShown = false
     this.chapter2Active = false
     this.failCinematic = null
+    this.shownPoliceStage1 = false
+    this.shownPoliceStage2 = false
     this.policeLine?.resetLine()
     this.menu.hide()
     this.settingsPanel.hide()
@@ -265,6 +276,8 @@ export class Game {
     this.samanSmsShown = false
     this.chapter2Active = false
     this.failCinematic = null
+    this.shownPoliceStage1 = false
+    this.shownPoliceStage2 = false
     this.policeLine?.resetLine()
     this.player.sitAt(-4.15, -4.0, 0.35)
     this.player.setGroundY(0)
@@ -288,6 +301,7 @@ export class Game {
     story.onPhoneOpened()
     // Weight of the message — short breath before the world continues
     this.camShake = Math.max(this.camShake, 1.4)
+    audio.playHeartbeat()
     this.storyUI.showSubtitle('…باید برم.', 2200)
     setTimeout(() => {
       if (!story.flags.innerVoicePlayed) {
@@ -327,6 +341,8 @@ export class Game {
     this.ending = null
     this.samanSmsShown = false // re-show path SMS once per session if needed
     this.failCinematic = null
+    this.shownPoliceStage1 = false
+    this.shownPoliceStage2 = false
     this.policeLine?.resetLine()
     this.player.sitting = false
     this.player.position.set(s.position.x, s.position.y, s.position.z)
@@ -622,8 +638,20 @@ export class Game {
     floor.receiveShadow = true
     this.scene.add(floor)
 
-    // Soft area rug under living sofas
-    const rugMat = new THREE.MeshStandardMaterial({ color: 0x6b3a3a, roughness: 0.95 })
+    // Soft area rug under living sofas — canvas pattern
+    const rugCanvas = document.createElement('canvas')
+    rugCanvas.width = rugCanvas.height = 256
+    const rCtx = rugCanvas.getContext('2d')!
+    rCtx.fillStyle = '#6b3a3a'; rCtx.fillRect(0, 0, 256, 256)
+    rCtx.strokeStyle = 'rgba(200,160,100,0.35)'; rCtx.lineWidth = 6
+    for (let i = 32; i < 256; i += 32) {
+      rCtx.beginPath(); rCtx.moveTo(i, 0); rCtx.lineTo(i, 256); rCtx.stroke()
+      rCtx.beginPath(); rCtx.moveTo(0, i); rCtx.lineTo(256, i); rCtx.stroke()
+    }
+    const rugTex = new THREE.CanvasTexture(rugCanvas)
+    rugTex.wrapS = rugTex.wrapT = THREE.RepeatWrapping
+    rugTex.repeat.set(3, 2.4)
+    const rugMat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.95 })
     const rug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 4.2), rugMat)
     rug.rotation.x = -Math.PI / 2
     rug.position.set(0, 0.03, 0.2)
@@ -702,9 +730,9 @@ export class Game {
     })
     glassMat.userData.isGlass = true
     this.addBox(5.85, 2.2, 0, 0.08, 1.8, 2.4, glassMat)
-    const winLight = new THREE.PointLight(0x8899bb, 0.7, 10, 1.6)
-    winLight.position.set(4.5, 2.2, 0)
-    this.scene.add(winLight)
+    this.winLight = new THREE.PointLight(0x7a9bb8, 0.4, 10, 1.6)
+    this.winLight.position.set(4.5, 2.2, 0)
+    this.scene.add(this.winLight)
 
     this.createFlag()
     this.createDoor()
@@ -725,7 +753,14 @@ export class Game {
     this.scene.add(bulb)
     const mainLight = new THREE.PointLight(0xfff4e4, 3.5, 22, 1.0)
     mainLight.position.set(0, 3.5, 0)
-    mainLight.castShadow = false
+    if (this.device !== 'mobile' && this.renderer.shadowMap.enabled) {
+      mainLight.castShadow = true
+      mainLight.shadow.mapSize.set(512, 512)
+      mainLight.shadow.bias = -0.0004
+      mainLight.shadow.radius = 2
+    } else {
+      mainLight.castShadow = false
+    }
     this.scene.add(mainLight)
     // One secondary fill instead of three corner PointLights (each PointLight is a full extra pass)
     const corner = new THREE.PointLight(0xffe8c8, 1.1, 12, 1.2)
@@ -848,6 +883,21 @@ export class Game {
     street.receiveShadow = true
     this.scene.add(street)
 
+    // Wet asphalt reflection plane (subtle)
+    const wetMat = new THREE.MeshStandardMaterial({
+      color: 0x111118,
+      roughness: 0.08,
+      metalness: 0.92,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+    const wetPlane = new THREE.Mesh(new THREE.PlaneGeometry(110, 14), wetMat)
+    wetPlane.rotation.x = -Math.PI / 2
+    wetPlane.position.set(10, 0.015, 14)
+    this.scene.add(wetPlane)
+
     // Sidewalks with concrete tile texture
     const sideMap = makeSidewalkTexture(256)
     const sideMat = new THREE.MeshStandardMaterial({
@@ -901,7 +951,15 @@ export class Game {
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), bulbMat)
         bulb.position.set(x + side * 0.65, 4.8, z)
         this.scene.add(bulb)
-        // Emissive bulb only — real PointLights on every lamp destroy FPS.
+        // Pool positions — only 3 shared PointLights follow the nearest bulbs
+        this.lampPositions.push(new THREE.Vector3(x + side * 0.65, 4.8, z))
+      }
+    }
+    if (this.device !== 'mobile') {
+      for (let i = 0; i < 3; i++) {
+        const l = new THREE.PointLight(0xffe090, 0, 14, 1.6)
+        this.scene.add(l)
+        this.lampLights.push(l)
       }
     }
 
@@ -1006,6 +1064,14 @@ export class Game {
     plaza.position.set(cx, 0.02, cz)
     plaza.receiveShadow = true
     group.add(plaza)
+
+    if (this.device !== 'mobile') {
+      const crowdFill = new THREE.PointLight(0xffaa44, 2.2, 20, 1.4)
+      crowdFill.position.set(cx, 2.8, cz)
+      crowdFill.userData.flickerBase = 2.2
+      group.add(crowdFill)
+      group.userData.crowdFillLight = crowdFill
+    }
 
     // Soft haze volume (cheap)
     const haze = new THREE.Mesh(
@@ -1368,6 +1434,16 @@ export class Game {
     this.tvGroup.userData.tvPowered = powered
     const screen = this.tvGroup.userData.tvScreen as THREE.Mesh | undefined
     if (screen) screen.visible = powered
+    if (!this.tvScreenLight && this.device !== 'mobile') {
+      this.tvScreenLight = new THREE.PointLight(0x8aaeff, 0, 5, 2)
+      this.tvScreenLight.position.set(
+        this.tvGroup.position.x - 1.0,
+        this.tvGroup.position.y + 1.3,
+        this.tvGroup.position.z
+      )
+      this.scene.add(this.tvScreenLight)
+    }
+    if (this.tvScreenLight) this.tvScreenLight.intensity = powered ? 0.35 : 0
     if (powered) {
       // User gesture (E key) — unlock audio
       this.tvVideo.muted = false
@@ -1545,10 +1621,53 @@ export class Game {
     this.molotovSys.giveToPlayer(this.camera)
     this.weaponSys.holster()
     this.fpBody?.setArmed(false)
-    this.storyUI.showSubtitle('سامان: اینو بگیر… بزن به کلانتری.', 4500)
+    this.storyUI.showSubtitle(
+      'سامان: دیدی چی آوردن؟ ماشین‌های زرهی پشت کلانتری.', 4200)
     setTimeout(() => {
-      this.storyUI.showSubtitle('کلیک چپ: پرتاب کوکتل مولوتف به سمت کلانتری', 4000)
-    }, 4200)
+      this.storyUI.showSubtitle(
+        'سامان: (آروم) اینو بگیر. وقتشه.', 3800)
+      setTimeout(() => {
+        this.storyUI.showSubtitle(
+          'کلیک چپ: پرتاب کوکتل مولوتف به سمت کلانتری', 3500)
+      }, 3600)
+    }, 4000)
+  }
+
+  private endChapter2Sequence() {
+    this.input.setEnabled(false)
+    this.chapterLocked = true
+    audio.setCrowdVolume(1.0)
+    this.storyUI.showSubtitle('صدای جمعیت بلند شد…', 2800)
+    setTimeout(() => {
+      this.storyUI.showSubtitle('مانی (درونی): تموم شد…', 2500)
+      setTimeout(() => {
+        if (!this.endingFadeEl) {
+          this.endingFadeEl = document.createElement('div')
+          this.endingFadeEl.className = 'ending-fade'
+          this.uiRoot.appendChild(this.endingFadeEl)
+        }
+        this.endingFadeEl.classList.add('active')
+        setTimeout(() => {
+          story.endChapter()
+          saveSystem.save({
+            checkpoint: 'chapter1_end',
+            stage: story.stage,
+            objective: story.objective,
+            flags: { ...story.flags },
+            position: {
+              x: this.player.position.x,
+              y: this.player.position.y,
+              z: this.player.position.z
+            },
+            yaw: this.player.yaw,
+            completed: { introSeen: true, leftHouse: true, reachedStreet: true }
+          })
+          this.storyUI.showChapterEnd()
+          const dateEl = document.getElementById('chapter-end-date')
+          if (dateEl) dateEl.textContent = 'جمعه ۱۹ دی ۱۴۰۴'
+        }, 1800)
+      }, 2400)
+    }, 2600)
   }
 
   /** DEV-only path check from house exit toward Saman */
@@ -1641,17 +1760,28 @@ export class Game {
   private updateProximityThoughts() {
     if (this.state !== 'playing' || this.ending || this.failCinematic) return
     const now = performance.now() / 1000
-    if (now - this.proximityHintAt < 8) return
+    if (now - this.proximityHintAt < 6) return
     const p = this.player.position
     let key = ''
     let line = ''
-    // Window on east wall
     if (Math.abs(p.x - 5.2) < 1.4 && Math.abs(p.z) < 2.2) {
       key = 'window'
       line = 'هوا سرده. دی ماهه.'
     } else if (this.tvGroup && p.distanceTo(this.tvGroup.position) < 2.0 && !this.tvGroup.userData.tvPowered) {
       key = 'tv_off'
       line = 'باید خبرها را ببینم…'
+    } else if (this.tvGroup && p.distanceTo(this.tvGroup.position) < 2.5 && this.tvGroup.userData.tvPowered) {
+      key = 'tv_on'
+      line = 'می‌گن آرومه… ولی آروم نیست.'
+    } else if (this.wardrobeGroup && !this.weaponSys.owned && p.distanceTo(this.wardrobeGroup.position) < 2.0) {
+      key = 'wardrobe'
+      line = 'بابا این رو قایم کرده بود…'
+    } else if (Math.hypot(p.x - 0, p.z - (-5.8)) < 2.0) {
+      key = 'flag'
+      line = 'یادم میاد کِی آویزونش کرد.'
+    } else if (p.z > 5.0 && p.z < 6.5 && !story.flags.leftBuilding) {
+      key = 'door_exit'
+      line = 'نمی‌دونم چی اون بیرونه.'
     } else if (p.x < -3.5 && p.z < -2.5 && this.player.sitting) {
       key = 'bed'
       line = 'نمی‌تونم اینجا بمونم.'
@@ -1703,7 +1833,8 @@ export class Game {
       let inScene = false
       while (p) {
         if (p === this.scene) { inScene = true; break }
-        if (p.userData.isPoliceOfficer || p.userData.isWardrobeGun || p.userData.crowdAnim) return
+        if (p.userData.isPoliceOfficer && !p.userData.alive) return
+        if (p.userData.isWardrobeGun || p.userData.crowdAnim) return
         p = p.parent
       }
       if (!inScene) return
@@ -1783,6 +1914,24 @@ export class Game {
         }
       }
 
+      if (this.winLight) {
+        this.winLight.intensity = 0.35 + Math.sin(t * 0.028) * 0.07
+      }
+      if (this.lampLights.length && this.lampPositions.length) {
+        const pp = this.player.position
+        const sorted = this.lampPositions
+          .map((lp, i) => ({ p: lp, i, d: pp.distanceToSquared(lp) }))
+          .sort((a, b) => a.d - b.d)
+        for (let i = 0; i < this.lampLights.length; i++) {
+          const s = sorted[i]
+          if (!s) break
+          this.lampLights[i].position.copy(s.p)
+          this.lampLights[i].position.y = s.p.y + 0.1
+          this.lampLights[i].intensity = s.d < 400 ? 1.8 : 0
+        }
+      }
+      const cfl = this.streamer?.getGroup('crowd_east')?.userData.crowdFillLight as THREE.PointLight | undefined
+      if (cfl) cfl.intensity = (cfl.userData.flickerBase as number) + Math.sin(t * 7.3) * 0.4
       this.updateProximityThoughts()
       audio.updateListener(
         this.player.position.x, this.player.position.y, this.player.position.z,
@@ -1861,15 +2010,30 @@ export class Game {
       if (pz > 6.5) story.onLeftRoom()
       if (pz > 16 && !story.flags.leftBuilding) {
         story.onLeftBuilding()
-        // Silence before the street — cinematic breath (once)
         audio.stopAmbient()
-        this.storyUI.showSubtitle('…', 1400)
+        this.storyUI.showSubtitle('…', 1200)
+        this.camShake = Math.max(this.camShake, 0.35)
         setTimeout(() => {
-          if (this.state === 'playing') void audio.startAmbient()
-        }, 3500)
+          if (this.state !== 'playing') return
+          void audio.startAmbient()
+          let v = 0
+          const ramp = setInterval(() => {
+            v = Math.min(1, v + 0.08)
+            audio.setAmbientVolume(v)
+            if (v >= 1) clearInterval(ramp)
+          }, 200)
+        }, 2800)
       }
       if (pz > 10 && Math.abs(px) > 2) story.onEnteredStreet()
-      if (px < -10) story.onNearPolice()
+      if (px < -6 && !this.shownPoliceStage1) {
+        this.shownPoliceStage1 = true
+        this.storyUI.showSubtitle('راه رو بستن…', 2000)
+      }
+      if (px < -10 && !this.shownPoliceStage2) {
+        this.shownPoliceStage2 = true
+        story.onNearPolice()
+        this.storyUI.showSubtitle('اینجا نمیشه رفت.', 2000)
+      }
       if (px > 8) story.onGoRightPath()
       if (px > 22) story.onNearCrowd()
 
@@ -1952,8 +2116,8 @@ export class Game {
       // Chapter 2 molotov flight / fire
       const molotovHit = this.molotovSys.update(dt, this.scene, this.stationBounds)
       if (molotovHit === 'hit') {
-        this.storyUI.showSubtitle('کلانتری آتش گرفت…', 3500)
         this.camShake = 1.8
+        this.endChapter2Sequence()
       } else if (molotovHit === 'miss') {
         // Missed station — get another molotov from the scene
         this.molotovSys.giveToPlayer(this.camera)
@@ -2099,6 +2263,7 @@ export class Game {
     this.hideInteractHint()
     this.hideStandHint()
     audio.stopAmbient()
+    this.weaponSys.cancelAllFX()
     this.renderer.dispose()
   }
 }
