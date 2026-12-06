@@ -117,8 +117,6 @@ export class Game {
   private lampPositions: THREE.Vector3[] = []
   private shownPoliceStage1 = false
   private shownPoliceStage2 = false
-  private endingFadeEl: HTMLDivElement | null = null
-  private crowdFillLight: THREE.PointLight | null = null
   private chapter2Active = false
   private stationBounds: THREE.Box3 | null = null
   private vehicleManager = new VehicleManager()
