@@ -251,9 +251,9 @@ export function createCrowdHumanoid(
 export function updateCrowdHumanoid(group: THREE.Group, t: number) {
   const m = group.userData.crowdMember as CrowdMember | undefined
   if (!m) return
-  // lightweight idle only (legacy path)
-  const s = Math.sin(t * 1.6 + m.phase)
+  // lightweight idle only (legacy path) — feet stay on ground
   m.group.position.y = 0
+  void t
 }
 
 export function notifyCrowdShot(x: number, z: number) {

@@ -109,7 +109,6 @@ export class Game {
   private molotovSys = new MolotovSystem()
   private chapter2Active = false
   private stationBounds: THREE.Box3 | null = null
-  private hasWeapon = true
   private vehicleManager = new VehicleManager()
   private playerShadow: THREE.Mesh | null = null
   private raycastMeshes: THREE.Object3D[] = []
