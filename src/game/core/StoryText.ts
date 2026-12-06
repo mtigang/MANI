@@ -14,3 +14,13 @@ export const SAMAN_VOICE_LINES = [
 
 export const CHAPTER_END_TITLE = 'فصل اول تمام شد'
 export const CHAPTER_END_DATE = 'پنج‌شنبه ۱۸ دی ۱۴۰۴'
+
+
+export const CHAPTER3_TITLE = 'فصل سوم: ۱۹ دی'
+export const CHAPTER3_ALI_CALL =
+  'علی: مانی… دیشب دو نفر دستگیر شدن. بپا خودت رو.'
+export const CHAPTER3_CHOICES = [
+  'پنهان شو روی بوم',
+  'برو پایین',
+  'تماس با خانواده'
+] as const
