@@ -751,14 +751,8 @@ export class Game {
     this.scene.add(bulb)
     const mainLight = new THREE.PointLight(0xfff4e4, 3.5, 22, 1.0)
     mainLight.position.set(0, 3.5, 0)
-    if (this.device !== 'mobile' && this.renderer.shadowMap.enabled) {
-      mainLight.castShadow = true
-      mainLight.shadow.mapSize.set(512, 512)
-      mainLight.shadow.bias = -0.0004
-      mainLight.shadow.radius = 2
-    } else {
-      mainLight.castShadow = false
-    }
+    // Never cast shadows from omni PointLights — shadow map fill freezes the main thread for seconds
+    mainLight.castShadow = false
     this.scene.add(mainLight)
     // One secondary fill instead of three corner PointLights (each PointLight is a full extra pass)
     const corner = new THREE.PointLight(0xffe8c8, 1.1, 12, 1.2)
@@ -804,12 +798,20 @@ export class Game {
       this.weaponSys.placeInWardrobe(this.wardrobeGroup),
       buildKitchen(this.scene, this.colliders)
     ])
-    this.addCollider(0, 2.5, 1.3, 0.6)
-    this.addCollider(0, -1.8, 1.3, 0.6)
-    this.addCollider(2.5, 0.3, 0.6, 1.3)
-    this.addCollider(-2.5, 0.3, 0.6, 1.3)
-    this.addCollider(0, 0.3, 0.75, 0.5)
-    this.addCollider(-4.45, -4.35, 1.35, 1.15)
+    const softSofa = (x: number, z: number, hw: number, hd: number) => {
+      this.colliders.push({ minX: x - hw, maxX: x + hw, minZ: z - hd, maxZ: z + hd, soft: true })
+    }
+    softSofa(0, 2.5, 1.15, 0.5)
+    softSofa(0, -1.8, 1.15, 0.5)
+    softSofa(2.5, 0.3, 0.5, 1.15)
+    softSofa(-2.5, 0.3, 0.5, 1.15)
+    this.addCollider(0, 0.3, 0.65, 0.4)
+    // Soft/small bed collider — spawn sits on the mattress; full-size AABB hard-locks movement
+    this.colliders.push({
+      minX: -5.2, maxX: -3.7,
+      minZ: -5.1, maxZ: -4.0,
+      soft: true
+    })
     this.addCollider(4.2, 1.5, 0.35, 0.35)
 
   }
@@ -1929,7 +1931,10 @@ export class Game {
         }
       }
       const cfl = this.streamer?.getGroup('crowd_east')?.userData.crowdFillLight as THREE.PointLight | undefined
-      if (cfl) cfl.intensity = (cfl.userData.flickerBase as number) + Math.sin(t * 7.3) * 0.4
+      if (cfl) {
+        const base = typeof cfl.userData.flickerBase === 'number' ? cfl.userData.flickerBase : 2.2
+        cfl.intensity = base + Math.sin(t * 7.3) * 0.4
+      }
       this.updateProximityThoughts()
       audio.updateListener(
         this.player.position.x, this.player.position.y, this.player.position.z,
@@ -1943,7 +1948,8 @@ export class Game {
           this.player.standUp()
           this.hideStandHint()
           audio.playStand()
-          // Prompt to check phone
+          // Free player from any soft prop AABB before first walk frame
+          resolveAABB(this.player.position, this.playerRadius, this.colliders, 4)
           this.showTVHint()
         }
       } else {

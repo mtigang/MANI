@@ -52,6 +52,10 @@ export class PlayerController {
     this.crouching = false
     this.height = this.standHeight
     this.position.y = this.groundY + this.height
+    // Leave the bed footprint so the first walk frame is not trapped inside a soft collider
+    this.position.x = THREE.MathUtils.clamp(this.position.x, -4.6, 4.6)
+    this.position.z = THREE.MathUtils.clamp(this.position.z + 0.55, -4.6, 4.6)
+    this.velocity.set(0, 0, 0)
   }
 
   sitAt(x: number, z: number, yaw = 0) {
